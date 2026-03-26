@@ -1,0 +1,60 @@
+package com.kartier.application.service;
+
+import com.kartier.application.port.in.RegisterUserUseCase;
+import com.kartier.application.port.out.GenerateTokenPort;
+import com.kartier.application.port.out.LoadUserPort;
+import com.kartier.application.port.out.SaveUserPort;
+import com.kartier.domain.exception.UserAlreadyExistsException;
+import com.kartier.domain.model.User;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+public class RegisterUserService implements RegisterUserUseCase {
+
+    private final LoadUserPort loadUserPort;
+    private final SaveUserPort saveUserPort;
+    private final GenerateTokenPort generateTokenPort;
+    private final PasswordEncoder passwordEncoder;
+
+    public RegisterUserService(
+        LoadUserPort loadUserPort,
+        SaveUserPort saveUserPort,
+        GenerateTokenPort generateTokenPort,
+        PasswordEncoder passwordEncoder
+    ) {
+        this.loadUserPort = loadUserPort;
+        this.saveUserPort = saveUserPort;
+        this.generateTokenPort = generateTokenPort;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Override
+    public Result execute(Command command) {
+        if (loadUserPort.existsByEmail(command.email())) {
+            throw new UserAlreadyExistsException(command.email());
+        }
+
+        User user = User.builder()
+            .nom(command.nom())
+            .email(command.email())
+            .telephone(command.telephone())
+            .password(passwordEncoder.encode(command.password()))
+            .role(command.role())
+            .actif(true)
+            .build();
+
+        User saved = saveUserPort.save(user);
+        String token = generateTokenPort.generateToken(saved);
+
+        return new Result(
+            token,
+            saved.getId().toString(),
+            saved.getNom(),
+            saved.getEmail(),
+            saved.getRole()
+        );
+    }
+}

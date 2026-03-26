@@ -1,0 +1,38 @@
+package com.kartier.web.dto.response;
+
+import com.kartier.domain.model.CategorieService;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+public record PrestataireProfileResponse(
+    UUID id,
+    String nom,
+    String email,
+    String telephone,
+    String photoUrl,
+    String quartierNom,
+    Double noteMoyenne,
+    long nbEvaluations,
+    List<ServiceItem> services,
+    List<EvaluationItem> evaluations
+) {
+    public record ServiceItem(
+        UUID id,
+        CategorieService categorie,
+        String titre,
+        String description,
+        BigDecimal tarif,
+        boolean disponible
+    ) {}
+
+    public record EvaluationItem(
+        UUID id,
+        String evaluateurNom,
+        int note,
+        String commentaire,
+        LocalDateTime createdAt
+    ) {}
+}
