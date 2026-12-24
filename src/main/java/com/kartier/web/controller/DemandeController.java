@@ -1,7 +1,8 @@
 package com.kartier.web.controller;
 
 import com.kartier.application.port.in.CreateDemandeUseCase;
-import com.kartier.application.port.in.GetDemandesUseCase;
+import com.kartier.application.port.in.GetDemandesClientUseCase;
+import com.kartier.application.port.in.GetDemandesRecuesUseCase;
 import com.kartier.application.port.in.UpdateDemandeStatutUseCase;
 import com.kartier.domain.model.Demande;
 import com.kartier.web.dto.request.CreateDemandeRequest;
@@ -28,7 +29,8 @@ import java.util.UUID;
 public class DemandeController {
 
     private final CreateDemandeUseCase createDemandeUseCase;
-    private final GetDemandesUseCase getDemandesUseCase;
+    private final GetDemandesClientUseCase getDemandesClientUseCase;
+    private final GetDemandesRecuesUseCase getDemandesRecuesUseCase;
     private final UpdateDemandeStatutUseCase updateDemandeStatutUseCase;
 
     @PostMapping
@@ -57,7 +59,7 @@ public class DemandeController {
     @Operation(summary = "Mes demandes (client) — triées par date décroissante")
     public ResponseEntity<List<DemandeResponse>> mesDemandes(Authentication auth) {
         UUID clientId = UUID.fromString(auth.getName());
-        List<DemandeResponse> list = getDemandesUseCase.getByClient(clientId)
+        List<DemandeResponse> list = getDemandesClientUseCase.execute(clientId)
             .stream().map(this::toResponse).toList();
         return ResponseEntity.ok(list);
     }
@@ -66,7 +68,7 @@ public class DemandeController {
     @Operation(summary = "Demandes reçues (prestataire) — triées par date décroissante")
     public ResponseEntity<List<DemandeResponse>> demandesRecues(Authentication auth) {
         UUID prestataireId = UUID.fromString(auth.getName());
-        List<DemandeResponse> list = getDemandesUseCase.getByPrestataire(prestataireId)
+        List<DemandeResponse> list = getDemandesRecuesUseCase.execute(prestataireId)
             .stream().map(this::toResponse).toList();
         return ResponseEntity.ok(list);
     }

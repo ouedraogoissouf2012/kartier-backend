@@ -1,12 +1,11 @@
 package com.kartier.web.controller;
 
 import com.kartier.application.port.in.GetAllUsersUseCase;
+import com.kartier.application.port.in.GetStatistiquesPlateformeUseCase;
 import com.kartier.application.port.in.ToggleUserActifUseCase;
+import com.kartier.application.port.in.ToggleUserVerifieUseCase;
 import com.kartier.domain.model.User;
-import com.kartier.domain.model.UserRole;
-import com.kartier.infrastructure.persistence.repository.DemandeJpaRepository;
-import com.kartier.infrastructure.persistence.repository.ServiceOffertJpaRepository;
-import com.kartier.infrastructure.persistence.repository.UserJpaRepository;
+import com.kartier.web.dto.response.StatistiquesPlateformeResponse;
 import com.kartier.web.dto.response.UserAdminResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -17,7 +16,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -30,9 +28,8 @@ public class AdminController {
 
     private final GetAllUsersUseCase getAllUsersUseCase;
     private final ToggleUserActifUseCase toggleUserActifUseCase;
-    private final UserJpaRepository userJpaRepository;
-    private final ServiceOffertJpaRepository serviceOffertJpaRepository;
-    private final DemandeJpaRepository demandeJpaRepository;
+    private final ToggleUserVerifieUseCase toggleUserVerifieUseCase;
+    private final GetStatistiquesPlateformeUseCase getStatistiquesPlateformeUseCase;
 
     @GetMapping("/users")
     @Operation(summary = "Lister tous les utilisateurs")
@@ -54,32 +51,14 @@ public class AdminController {
     @PutMapping("/users/{id}/toggle-verifie")
     @Operation(summary = "Vérifier ou retirer la vérification d'un prestataire")
     public ResponseEntity<UserAdminResponse> toggleVerifie(@PathVariable UUID id) {
-        var entity = userJpaRepository.findById(id)
-            .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé"));
-        entity.setVerifie(!entity.isVerifie());
-        var saved = userJpaRepository.save(entity);
-        return ResponseEntity.ok(new UserAdminResponse(
-            saved.getId(), saved.getNom(), saved.getEmail(), saved.getTelephone(),
-            saved.getRole(), saved.isActif(), saved.isVerifie(), saved.getCreatedAt()
-        ));
+        User updated = toggleUserVerifieUseCase.execute(id);
+        return ResponseEntity.ok(toResponse(updated));
     }
 
     @GetMapping("/stats")
     @Operation(summary = "Statistiques globales de la plateforme")
-    public ResponseEntity<Map<String, Long>> getStats() {
-        long totalUsers      = userJpaRepository.count();
-        long totalPrestataires = userJpaRepository.countByRole(UserRole.PRESTATAIRE);
-        long totalClients    = userJpaRepository.countByRole(UserRole.CLIENT);
-        long totalServices   = serviceOffertJpaRepository.count();
-        long totalDemandes   = demandeJpaRepository.count();
-
-        return ResponseEntity.ok(Map.of(
-            "totalUsers",       totalUsers,
-            "totalPrestataires",totalPrestataires,
-            "totalClients",     totalClients,
-            "totalServices",    totalServices,
-            "totalDemandes",    totalDemandes
-        ));
+    public ResponseEntity<StatistiquesPlateformeResponse> getStats() {
+        return ResponseEntity.ok(StatistiquesPlateformeResponse.from(getStatistiquesPlateformeUseCase.execute()));
     }
 
     private UserAdminResponse toResponse(User u) {
