@@ -157,6 +157,24 @@ class DevisTest {
                 .hasMessageContaining("1000");
         }
 
+        @ParameterizedTest(name = "description {index}")
+        @ValueSource(strings = {"Siphon\u0000joint", "Siphon\u0007", "\u001B[31mrouge", "fin\u007F", "Siphon\u0085"})
+        @DisplayName("caractères de contrôle refusés (PostgreSQL refuserait l'octet nul : 500 au lieu de 400)")
+        void caracteresDeControleRefuses(String description) {
+            assertThatThrownBy(() -> Devis.proposer(demande(StatutDemande.OUVERTE), PRESTATAIRE, 25_000, description, MAINTENANT))
+                .isInstanceOf(DevisInvalideException.class)
+                .hasMessageContaining("caractère");
+        }
+
+        @Test
+        @DisplayName("sauts de ligne, retours chariot et tabulations restent permis dans une description")
+        void sautsDeLigneEtTabulationsPermis() {
+            String description = "Main d'oeuvre\r\n\t- siphon\n\t- joints";
+
+            assertThat(Devis.proposer(demande(StatutDemande.OUVERTE), PRESTATAIRE, 25_000, description, MAINTENANT)
+                .getDescription()).isEqualTo(description);
+        }
+
         @Test
         @DisplayName("les horodatages sont tronqués à la microseconde : ce qui est renvoyé est ce que la base relira")
         void horodatageALaMicroseconde() {

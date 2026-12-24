@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kartier.application.port.out.GenerateTokenPort;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
-import com.kartier.support.PostgresDeTest;
+import com.kartier.support.AvecPostgresReel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-class DevisParcoursIT extends PostgresDeTest {
+class DevisParcoursIT extends AvecPostgresReel {
 
     @DynamicPropertySource
     static void secretJwt(DynamicPropertyRegistry proprietes) {
@@ -146,6 +146,12 @@ class DevisParcoursIT extends PostgresDeTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + prestataire.jeton())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"montantXof\": 25000.5, \"description\": \"Travaux\"}"))
+            .andExpect(status().isBadRequest());
+        // Sans contrôle dans le domaine, PostgreSQL refuse l'octet nul et la requête finit en 500.
+        mvc.perform(post("/api/v1/demandes/{id}/devis", demande)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + prestataire.jeton())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"montantXof\": 25000, \"description\": \"Siphon\\u0000joint\"}"))
             .andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/demandes/{id}/devis", demande)).andExpect(status().isForbidden());
 

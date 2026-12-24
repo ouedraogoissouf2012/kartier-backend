@@ -103,7 +103,7 @@ class DevisControllerTest {
         }
 
         @ParameterizedTest(name = "montant {0}")
-        @ValueSource(strings = {"25000.5", "0.5", "0", "-1", "-25000", "10000001", "1e400", "null", "\"vingt mille\""})
+        @ValueSource(strings = {"25000.5", "25000.01", "0.5", "0", "-1", "-25000", "10000001", "1e400", "null", "\"vingt mille\""})
         @WithMockUser(username = UTILISATEUR)
         @DisplayName("montant décimal, nul, négatif, au-delà de la borne, absent ou non numérique : 400, use case jamais appelé")
         void montantInvalide(String montant) throws Exception {
@@ -124,13 +124,26 @@ class DevisControllerTest {
         }
 
         @ParameterizedTest(name = "montant {0}")
-        @ValueSource(strings = {"1", "10000000", "1e3"})
+        @ValueSource(strings = {"1", "10000000", "10000000.0", "1e3"})
         @WithMockUser(username = UTILISATEUR)
         @DisplayName("bornes incluses et notation exponentielle entière : acceptées")
         void montantsLimitesAcceptes(String montant) throws Exception {
             when(proposerDevisUseCase.execute(any())).thenReturn(devis(StatutDevis.PROPOSE));
 
             proposer("{\"montantXof\": " + montant + ", \"description\": \"Travaux\"}").andExpect(status().isCreated());
+        }
+
+        /** Un client Dart qui modélise le montant en {@code double} envoie {@code 25000.0} : c'est un entier. */
+        @ParameterizedTest(name = "montant {0}")
+        @ValueSource(strings = {"25000", "25000.0", "25000.000", "2.5E4", "2.5e+4"})
+        @WithMockUser(username = UTILISATEUR)
+        @DisplayName("une valeur entière est acceptée quelle que soit son écriture JSON, et transmise exactement")
+        void montantEntierQuelleQueSoitSonEcriture(String montant) throws Exception {
+            when(proposerDevisUseCase.execute(any())).thenReturn(devis(StatutDevis.PROPOSE));
+
+            proposer("{\"montantXof\": " + montant + ", \"description\": \"Travaux\"}").andExpect(status().isCreated());
+
+            verify(proposerDevisUseCase).execute(new ProposerDevisUseCase.Command(DEMANDE, USER, 25_000, "Travaux"));
         }
 
         @ParameterizedTest(name = "description {0}")

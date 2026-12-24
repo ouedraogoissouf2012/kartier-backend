@@ -15,7 +15,7 @@ import org.testcontainers.utility.DockerImageName;
  *
  * <p>Les tests n'effacent rien : chacun crée ses propres utilisateurs et demandes, avec des identifiants neufs.
  */
-public abstract class PostgresDeTest {
+public abstract class AvecPostgresReel {
 
     private static final PostgreSQLContainer<?> POSTGRES =
         new PostgreSQLContainer<>(DockerImageName.parse("postgres:15"));

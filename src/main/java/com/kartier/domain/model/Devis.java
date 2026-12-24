@@ -201,11 +201,22 @@ public final class Devis {
         if (nette.isEmpty()) {
             throw new DevisInvalideException("La description du devis est obligatoire");
         }
+        if (nette.chars().anyMatch(Devis::estUnCaractereDeControleInterdit)) {
+            throw new DevisInvalideException("La description du devis contient un caractère de contrôle non autorisé");
+        }
         if (nette.length() > DESCRIPTION_LONGUEUR_MAX) {
             throw new DevisInvalideException(
                 "La description du devis dépasse " + DESCRIPTION_LONGUEUR_MAX + " caractères (" + nette.length() + ")");
         }
         return nette;
+    }
+
+    /**
+     * Caractères de contrôle refusés, sauf la mise en forme d'un texte (saut de ligne, retour chariot, tabulation) :
+     * ils n'ont rien à faire dans un devis, et PostgreSQL refuse l'octet nul (l'erreur finirait en 500).
+     */
+    private static boolean estUnCaractereDeControleInterdit(int caractere) {
+        return Character.isISOControl(caractere) && caractere != '\n' && caractere != '\r' && caractere != '\t';
     }
 
     /** Précision de stockage commune à la JVM et à PostgreSQL : ce qui est renvoyé est ce qui sera relu. */
