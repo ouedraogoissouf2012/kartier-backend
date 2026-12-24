@@ -2,11 +2,11 @@ package com.kartier.application.service;
 
 import com.kartier.application.port.in.UpdateDemandeStatutUseCase;
 import com.kartier.application.port.out.LoadDemandePort;
+import com.kartier.application.port.out.NotificationPort;
 import com.kartier.application.port.out.SaveDemandePort;
 import com.kartier.domain.model.Demande;
+import com.kartier.domain.model.Notification;
 import com.kartier.domain.model.StatutDemande;
-import com.kartier.infrastructure.persistence.entity.NotificationEntity;
-import com.kartier.infrastructure.persistence.repository.NotificationJpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,14 +16,14 @@ public class UpdateDemandeStatutService implements UpdateDemandeStatutUseCase {
 
     private final LoadDemandePort loadDemandePort;
     private final SaveDemandePort saveDemandePort;
-    private final NotificationJpaRepository notificationRepository;
+    private final NotificationPort notificationPort;
 
     public UpdateDemandeStatutService(LoadDemandePort loadDemandePort,
                                       SaveDemandePort saveDemandePort,
-                                      NotificationJpaRepository notificationRepository) {
+                                      NotificationPort notificationPort) {
         this.loadDemandePort = loadDemandePort;
         this.saveDemandePort = saveDemandePort;
-        this.notificationRepository = notificationRepository;
+        this.notificationPort = notificationPort;
     }
 
     @Override
@@ -53,11 +53,7 @@ public class UpdateDemandeStatutService implements UpdateDemandeStatutUseCase {
         if (existing.getClientId() != null) {
             String titre = statutToTitre(command.nouveauStatut());
             String message = titre + " : " + existing.getTitre();
-            notificationRepository.save(NotificationEntity.builder()
-                .userId(existing.getClientId())
-                .titre(titre)
-                .message(message)
-                .build());
+            notificationPort.send(new Notification(existing.getClientId(), titre, message));
         }
 
         return saved;

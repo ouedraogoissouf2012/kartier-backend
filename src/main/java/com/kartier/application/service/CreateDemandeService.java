@@ -1,11 +1,11 @@
 package com.kartier.application.service;
 
 import com.kartier.application.port.in.CreateDemandeUseCase;
+import com.kartier.application.port.out.NotificationPort;
 import com.kartier.application.port.out.SaveDemandePort;
 import com.kartier.domain.model.Demande;
+import com.kartier.domain.model.Notification;
 import com.kartier.domain.model.StatutDemande;
-import com.kartier.infrastructure.persistence.entity.NotificationEntity;
-import com.kartier.infrastructure.persistence.repository.NotificationJpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,12 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class CreateDemandeService implements CreateDemandeUseCase {
 
     private final SaveDemandePort saveDemandePort;
-    private final NotificationJpaRepository notificationRepository;
+    private final NotificationPort notificationPort;
 
     public CreateDemandeService(SaveDemandePort saveDemandePort,
-                                NotificationJpaRepository notificationRepository) {
+                                NotificationPort notificationPort) {
         this.saveDemandePort = saveDemandePort;
-        this.notificationRepository = notificationRepository;
+        this.notificationPort = notificationPort;
     }
 
     @Override
@@ -40,11 +40,10 @@ public class CreateDemandeService implements CreateDemandeUseCase {
 
         // Notifier le prestataire
         if (command.prestataireId() != null) {
-            notificationRepository.save(NotificationEntity.builder()
-                .userId(command.prestataireId())
-                .titre("Nouvelle demande")
-                .message("Vous avez reçu une nouvelle demande : " + command.titre())
-                .build());
+            notificationPort.send(new Notification(
+                command.prestataireId(),
+                "Nouvelle demande",
+                "Vous avez reçu une nouvelle demande : " + command.titre()));
         }
 
         return saved;
