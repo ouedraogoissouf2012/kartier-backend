@@ -22,6 +22,9 @@
         <mapstruct.version>1.5.5.Final</mapstruct.version>
         <lombok.version>1.18.30</lombok.version>
         <archunit.version>1.4.1</archunit.version>
+        <!-- Remplace la 1.19.5 gérée par Spring Boot 3.2.3 : seules les 1.21.4+ dialoguent avec Docker Engine 29,
+             qui refuse les versions d'API Docker antérieures à 1.44 (#49, tests d'intégration). -->
+        <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 
     <dependencies>
@@ -122,6 +125,17 @@
             <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- Tests d'intégration (*IT) sur PostgreSQL réel, joués par failsafe en `mvn verify` (#49). Docker requis. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -157,6 +171,12 @@
                         </path>
                     </annotationProcessorPaths>
                 </configuration>
+            </plugin>
+            <!-- Tests d'intégration *IT : phases integration-test et verify (exécutions héritées du parent Spring Boot).
+                 `mvn test` reste sans Docker ; `mvn verify` (CI) exige Docker. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
             </plugin>
         </plugins>
     </build>
