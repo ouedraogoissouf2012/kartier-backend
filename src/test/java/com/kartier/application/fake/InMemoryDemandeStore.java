@@ -1,0 +1,86 @@
+package com.kartier.application.fake;
+
+import com.kartier.application.port.out.LoadDemandePort;
+import com.kartier.application.port.out.SaveDemandePort;
+import com.kartier.domain.model.Demande;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Implémentation en mémoire des ports de persistance des demandes (substitut LSP
+ * de {@code DemandePersistenceAdapter}). Comme l'adapter réel, {@link #save}
+ * attribue un identifiant aux demandes qui n'en ont pas.
+ */
+public class InMemoryDemandeStore implements LoadDemandePort, SaveDemandePort {
+
+    private final Map<UUID, Demande> demandes = new LinkedHashMap<>();
+    private final List<Demande> sauvegardes = new ArrayList<>();
+    private RuntimeException echecAuProchainSave;
+
+    @Override
+    public Demande save(Demande demande) {
+        if (echecAuProchainSave != null) {
+            RuntimeException echec = echecAuProchainSave;
+            echecAuProchainSave = null;
+            throw echec;
+        }
+        Demande persistee = demande.getId() != null ? demande : copieAvecId(demande, UUID.randomUUID());
+        demandes.put(persistee.getId(), persistee);
+        sauvegardes.add(demande);
+        return persistee;
+    }
+
+    @Override
+    public Optional<Demande> findById(UUID id) {
+        return Optional.ofNullable(demandes.get(id));
+    }
+
+    @Override
+    public List<Demande> findByClientId(UUID clientId) {
+        return demandes.values().stream().filter(d -> clientId.equals(d.getClientId())).toList();
+    }
+
+    @Override
+    public List<Demande> findByPrestataireId(UUID prestataireId) {
+        return demandes.values().stream().filter(d -> prestataireId.equals(d.getPrestataireId())).toList();
+    }
+
+    /** Ajoute une demande existante sans passer par {@link #save} (arrange des tests). */
+    public void existe(Demande demande) {
+        demandes.put(demande.getId(), demande);
+    }
+
+    /** Fait échouer le prochain appel à {@link #save} avec l'exception donnée. */
+    public void echouerAuProchainSave(RuntimeException echec) {
+        this.echecAuProchainSave = echec;
+    }
+
+    /** Demandes telles que reçues par {@link #save}, dans l'ordre d'appel. */
+    public List<Demande> sauvegardes() {
+        return List.copyOf(sauvegardes);
+    }
+
+    private static Demande copieAvecId(Demande d, UUID id) {
+        return Demande.builder()
+            .id(id)
+            .clientId(d.getClientId())
+            .clientNom(d.getClientNom())
+            .prestataireId(d.getPrestataireId())
+            .prestataireNom(d.getPrestataireNom())
+            .categorie(d.getCategorie())
+            .titre(d.getTitre())
+            .description(d.getDescription())
+            .adresse(d.getAdresse())
+            .latitude(d.getLatitude())
+            .longitude(d.getLongitude())
+            .statut(d.getStatut())
+            .createdAt(d.getCreatedAt())
+            .updatedAt(d.getUpdatedAt())
+            .build();
+    }
+}
