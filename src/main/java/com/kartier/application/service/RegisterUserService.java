@@ -4,6 +4,7 @@ import com.kartier.application.port.in.RegisterUserUseCase;
 import com.kartier.application.port.out.GenerateTokenPort;
 import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.SaveUserPort;
+import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.exception.UserAlreadyExistsException;
 import com.kartier.domain.model.User;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,6 +34,10 @@ public class RegisterUserService implements RegisterUserUseCase {
 
     @Override
     public Result execute(Command command) {
+        // Contrôlé ici et pas seulement dans l'API : tout appelant (web, mobile, USSD…) passe par ce use case (#20).
+        if (command.role() == null || !command.role().estOuvertALInscription()) {
+            throw new RoleInscriptionInterditException(command.role());
+        }
         if (loadUserPort.existsByEmail(command.email())) {
             throw new UserAlreadyExistsException(command.email());
         }

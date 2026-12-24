@@ -30,7 +30,7 @@ public class AuthController {
             request.email(),
             request.telephone(),
             request.password(),
-            request.role()
+            request.role().versRole()
         ));
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new AuthResponse(

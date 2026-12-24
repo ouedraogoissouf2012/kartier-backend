@@ -1,15 +1,21 @@
 package com.kartier.web.config;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.kartier.domain.exception.InvalidCredentialsException;
+import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.exception.UserAlreadyExistsException;
 import com.kartier.web.dto.response.ErrorResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
@@ -32,6 +38,34 @@ public class GlobalExceptionHandler {
         String message = ex.getBindingResult().getFieldErrors().stream()
             .map(FieldError::getDefaultMessage)
             .collect(Collectors.joining(", "));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, message));
+    }
+
+    @ExceptionHandler(RoleInscriptionInterditException.class)
+    public ResponseEntity<ErrorResponse> handleRoleInscriptionInterdit(RoleInscriptionInterditException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /**
+     * Corps JSON illisible ou valeur hors du type attendu : erreur du client (400), pas du serveur.
+     * Pour un enum, le message liste les valeurs acceptées sans renvoyer la valeur reçue.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadable(HttpMessageNotReadableException ex) {
+        String message = "Corps de requête invalide";
+        if (ex.getCause() instanceof InvalidFormatException invalide
+            && invalide.getTargetType() != null && invalide.getTargetType().isEnum()) {
+            String champ = invalide.getPath().stream()
+                .map(JsonMappingException.Reference::getFieldName)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining("."));
+            String valeurs = Arrays.stream(invalide.getTargetType().getEnumConstants())
+                .map(Object::toString)
+                .collect(Collectors.joining(", "));
+            message = "Valeur invalide pour « " + champ + " » : valeurs acceptées " + valeurs;
+        }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ErrorResponse.of(400, message));
     }
