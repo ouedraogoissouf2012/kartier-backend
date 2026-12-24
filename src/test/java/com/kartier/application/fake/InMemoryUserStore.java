@@ -1,6 +1,7 @@
 package com.kartier.application.fake;
 
 import com.kartier.application.port.out.LoadUserPort;
+import com.kartier.application.port.out.SaveUserPort;
 import com.kartier.application.port.out.UpdateUserPort;
 import com.kartier.domain.model.User;
 
@@ -12,14 +13,24 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Implémentation en mémoire des ports de lecture et de mise à jour des utilisateurs
+ * Implémentation en mémoire des ports de lecture, d'enregistrement et de mise à jour des utilisateurs
  * (substitut LSP de {@code UserPersistenceAdapter} et {@code ProfilePersistenceAdapter}).
- * Comme l'adapter réel, {@link #update} remplace l'utilisateur entier.
+ * Comme les adapters réels, {@link #save} attribue un identifiant aux nouveaux utilisateurs
+ * et {@link #update} remplace l'utilisateur entier.
  */
-public class InMemoryUserStore implements LoadUserPort, UpdateUserPort {
+public class InMemoryUserStore implements LoadUserPort, SaveUserPort, UpdateUserPort {
 
     private final Map<UUID, User> users = new LinkedHashMap<>();
+    private final List<User> enregistres = new ArrayList<>();
     private final List<User> misesAJour = new ArrayList<>();
+
+    @Override
+    public User save(User user) {
+        User persiste = user.getId() != null ? user : user.toBuilder().id(UUID.randomUUID()).build();
+        users.put(persiste.getId(), persiste);
+        enregistres.add(persiste);
+        return persiste;
+    }
 
     @Override
     public Optional<User> findByEmail(String email) {
@@ -51,6 +62,11 @@ public class InMemoryUserStore implements LoadUserPort, UpdateUserPort {
     /** Ajoute un utilisateur existant sans passer par {@link #update} (arrange des tests). */
     public void existe(User user) {
         users.put(user.getId(), user);
+    }
+
+    /** Utilisateurs créés par {@link #save}, avec leur identifiant attribué. */
+    public List<User> enregistres() {
+        return List.copyOf(enregistres);
     }
 
     /** Utilisateurs tels que reçus par {@link #update}, dans l'ordre d'appel. */

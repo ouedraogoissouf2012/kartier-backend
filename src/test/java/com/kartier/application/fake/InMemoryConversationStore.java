@@ -6,23 +6,31 @@ import com.kartier.domain.model.Message;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Implémentation en mémoire de {@link ConversationPort} pour les use cases de lecture.
- * Elle reproduit le contrat des requêtes réelles ({@code ConversationJpaRepository},
- * {@code MessageJpaRepository}) : conversations où l'utilisateur est client OU prestataire,
- * les plus récentes d'abord ; messages d'une conversation du plus ancien au plus récent, paginés.
- *
- * <p>Les opérations d'écriture ne sont pas encore simulées : elles échouent explicitement
- * plutôt que de répondre faux, et seront implémentées avec les tests des use cases qui les utilisent.
+ * Implémentation en mémoire de {@link ConversationPort} (substitut LSP de
+ * {@code ConversationPersistenceAdapter}). Elle reproduit le contrat des requêtes réelles :
+ * <ul>
+ *   <li>conversations où l'utilisateur est client OU prestataire, les plus récentes d'abord ;</li>
+ *   <li>messages d'une conversation du plus ancien au plus récent, paginés ;</li>
+ *   <li>conversation existante : même client et même prestataire, et même demande si une demande
+ *       est précisée ({@code :demandeId IS NULL OR c.demandeId = :demandeId}) ; la requête réelle
+ *       échoue si plusieurs conversations correspondent, ce substitut aussi ;</li>
+ *   <li>nom d'un auteur inconnu : « Inconnu » ; un message enregistré est toujours non lu.</li>
+ * </ul>
  */
 public class InMemoryConversationStore implements ConversationPort {
 
     private final List<Conversation> conversations = new ArrayList<>();
     private final List<Message> messages = new ArrayList<>();
+    private final Map<UUID, String> noms = new HashMap<>();
+    private final List<Conversation> creees = new ArrayList<>();
+    private final List<Message> envoyes = new ArrayList<>();
 
     public void existe(Conversation conversation) {
         conversations.add(conversation);
@@ -30,6 +38,11 @@ public class InMemoryConversationStore implements ConversationPort {
 
     public void existe(Message message) {
         messages.add(message);
+    }
+
+    /** Déclare le nom d'un utilisateur, tel que le renverrait la table {@code users}. */
+    public void nomme(UUID userId, String nom) {
+        noms.put(userId, nom);
     }
 
     @Override
@@ -52,30 +65,63 @@ public class InMemoryConversationStore implements ConversationPort {
 
     @Override
     public Conversation save(Conversation conversation) {
-        throw nonSimule("save");
+        Conversation persistee = Conversation.builder()
+            .id(UUID.randomUUID())
+            .demandeId(conversation.getDemandeId())
+            .clientId(conversation.getClientId())
+            .clientNom(conversation.getClientNom())
+            .prestataireId(conversation.getPrestataireId())
+            .prestataireNom(conversation.getPrestataireNom())
+            .build();
+        conversations.add(persistee);
+        creees.add(persistee);
+        return persistee;
     }
 
     @Override
     public Optional<Conversation> findByClientAndPrestataire(UUID clientId, UUID prestataireId, UUID demandeId) {
-        throw nonSimule("findByClientAndPrestataire");
+        List<Conversation> correspondantes = conversations.stream()
+            .filter(c -> clientId.equals(c.getClientId()) && prestataireId.equals(c.getPrestataireId()))
+            .filter(c -> demandeId == null || demandeId.equals(c.getDemandeId()))
+            .toList();
+        if (correspondantes.size() > 1) {
+            throw new IllegalStateException("plusieurs conversations correspondent (la requête réelle échoue aussi)");
+        }
+        return correspondantes.stream().findFirst();
     }
 
     @Override
     public Optional<Conversation> findById(UUID id) {
-        throw nonSimule("findById");
+        return conversations.stream().filter(c -> id.equals(c.getId())).findFirst();
     }
 
     @Override
     public Message saveMessage(Message message) {
-        throw nonSimule("saveMessage");
+        Message persiste = Message.builder()
+            .id(UUID.randomUUID())
+            .conversationId(message.getConversationId())
+            .auteurId(message.getAuteurId())
+            .auteurNom(message.getAuteurNom())
+            .contenu(message.getContenu())
+            .lu(false)
+            .build();
+        messages.add(persiste);
+        envoyes.add(persiste);
+        return persiste;
     }
 
     @Override
     public String findAuteurNom(UUID auteurId) {
-        throw nonSimule("findAuteurNom");
+        return noms.getOrDefault(auteurId, "Inconnu");
     }
 
-    private static UnsupportedOperationException nonSimule(String operation) {
-        return new UnsupportedOperationException(operation + " n'est pas encore simulé par ce substitut");
+    /** Conversations créées par {@link #save}. */
+    public List<Conversation> creees() {
+        return List.copyOf(creees);
+    }
+
+    /** Messages enregistrés par {@link #saveMessage}. */
+    public List<Message> envoyes() {
+        return List.copyOf(envoyes);
     }
 }
