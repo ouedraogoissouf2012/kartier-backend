@@ -3,6 +3,8 @@ package com.kartier.web.config;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.kartier.domain.exception.AccesRefuseException;
+import com.kartier.domain.exception.ConflitDevisException;
+import com.kartier.domain.exception.DevisInvalideException;
 import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
@@ -55,6 +57,20 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleTransitionStatutInvalide(TransitionStatutInvalideException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(ErrorResponse.of(409, ex.getMessage()));
+    }
+
+    /** État du devis ou de sa demande incompatible avec l'opération, ou modification concurrente (#49). */
+    @ExceptionHandler(ConflitDevisException.class)
+    public ResponseEntity<ErrorResponse> handleConflitDevis(ConflitDevisException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ErrorResponse.of(409, ex.getMessage()));
+    }
+
+    /** Saisie d'un devis refusée par le domaine (#49). */
+    @ExceptionHandler(DevisInvalideException.class)
+    public ResponseEntity<ErrorResponse> handleDevisInvalide(DevisInvalideException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
     }
 
     @ExceptionHandler(RoleInscriptionInterditException.class)
