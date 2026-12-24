@@ -5,9 +5,11 @@ spring:
     active: dev
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/kartier_db
-    username: postgres
-    password: seven
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/kartier_db}
+    username: ${DB_USERNAME:postgres}
+    # Aucun mot de passe par défaut (#23) : DB_PASSWORD (ou SPRING_DATASOURCE_PASSWORD) est obligatoire,
+    # le démarrage est refusé sans (VerificationMotDePasseBase).
+    password: ${DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -28,8 +30,13 @@ server:
 
 kartier:
   jwt:
-    secret: ${JWT_SECRET:a2FydGllci1zZWNyZXQta2V5LWNoYW5nZS1pbi1wcm9kdWN0aW9u}
+    # Aucune valeur par défaut (#23) : sans JWT_SECRET sûr, l'application refuse de démarrer (voir CleJwt).
+    secret: ${JWT_SECRET:}
     expiration: 86400000 # 24h en ms
+  admin:
+    # Amorçage de l'administrateur au démarrage (#23), voir docs/configuration.md. Les deux ensemble, ou aucun.
+    email: ${KARTIER_ADMIN_EMAIL:}
+    mot-de-passe: ${KARTIER_ADMIN_MOT_DE_PASSE:}
   websocket:
     # Origines navigateur autorisées sur /ws, séparées par des virgules. « * » est refusé au démarrage (#22).
     # Les clients natifs (mobile) n'envoient pas d'en-tête Origin et ne sont pas concernés.

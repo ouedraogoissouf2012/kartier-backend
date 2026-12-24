@@ -1,0 +1,48 @@
+# Configuration de kartier-backend
+
+Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune (#23).
+
+## Variables
+
+| Variable | Obligatoire | Rôle |
+|---|---|---|
+| `JWT_SECRET` | **oui** | Clé HS256 des jetons, encodée en base64, d'au moins 256 bits. Générer avec `openssl rand -base64 48`. Sans elle, ou si elle est trop courte, mal encodée ou déjà publiée, l'application **refuse de démarrer**. |
+| `DB_PASSWORD` | **oui** | Mot de passe PostgreSQL. `SPRING_DATASOURCE_PASSWORD` le remplace s'il est défini. |
+| `DB_URL` | non | Défaut : `jdbc:postgresql://localhost:5432/kartier_db` |
+| `DB_USERNAME` | non | Défaut : `postgres` |
+| `KARTIER_WS_ORIGINES` | en production | Origines navigateur autorisées sur `/ws`, séparées par des virgules. `*` et une liste vide refusent le démarrage (#22). Défaut : origines de développement. |
+| `KARTIER_ADMIN_EMAIL`, `KARTIER_ADMIN_MOT_DE_PASSE` | non, les deux ensemble | Amorçage de l'administrateur (ci-dessous). Une seule des deux, ou un mot de passe de moins de 12 caractères, refuse le démarrage. |
+
+Exemple en local (PowerShell) :
+
+```powershell
+$env:JWT_SECRET = "<sortie de openssl rand -base64 48>"
+$env:DB_PASSWORD = "<mot de passe de votre base locale>"
+mvn spring-boot:run
+```
+
+## Administrateur
+
+Le mot de passe de l'administrateur ne vit plus dans une migration. Au démarrage, si `KARTIER_ADMIN_EMAIL` et `KARTIER_ADMIN_MOT_DE_PASSE` sont définis :
+
+| Situation | Effet |
+|---|---|
+| aucun compte avec cet email | un administrateur actif est **créé** |
+| administrateur **verrouillé** (désactivé par V12) | il est **réactivé** avec ce mot de passe |
+| administrateur actif | **rien** : un mot de passe en service n'est jamais écrasé au démarrage |
+| compte existant non administrateur | **refus de démarrer** : aucun compte n'est promu |
+
+Une fois l'administrateur créé ou réactivé, retirer `KARTIER_ADMIN_MOT_DE_PASSE` de l'environnement.
+
+### V12 : verrouillage de l'administrateur au mot de passe public
+La migration V7 créait `admin@kartier.com` avec un mot de passe publié dans le dépôt. V12 verrouille tout administrateur qui l'utilise encore : compte désactivé, mot de passe rendu inutilisable. Pour le réactiver, démarrer une fois avec `KARTIER_ADMIN_EMAIL=admin@kartier.com` et un nouveau `KARTIER_ADMIN_MOT_DE_PASSE`.
+
+## Rotation après #23 (à faire par l'exploitant)
+Les valeurs suivantes ont été publiées dans l'historique du dépôt (commit `13c8d10`). Elles doivent être considérées comme connues :
+
+- [ ] **Secret JWT** : en générer un nouveau sur **chaque** environnement. Tous les jetons émis avec l'ancien deviennent invalides, et les utilisateurs se reconnectent.
+- [ ] **Mot de passe PostgreSQL** (`postgres` / `seven`) : le changer sur toute base où il a servi, **y compris les autres projets** qui partageraient la même instance, puis le fournir via `DB_PASSWORD`.
+- [ ] **Administrateur** : vérifier après déploiement que V12 a été appliquée (`SELECT version FROM flyway_schema_history WHERE version = '12'`), puis réactiver l'administrateur comme décrit plus haut.
+- [ ] **Comptes ADMIN créés par la faille #20** : voir la requête d'audit dans #20, à exécuter **après** la rotation du secret JWT.
+
+Le choix de ne pas réécrire l'historique git est expliqué dans [`adr/0001-secrets-historique-git.md`](adr/0001-secrets-historique-git.md).

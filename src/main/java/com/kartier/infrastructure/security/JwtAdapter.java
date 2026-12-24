@@ -4,8 +4,6 @@ import com.kartier.application.port.out.GenerateTokenPort;
 import com.kartier.domain.model.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -15,11 +13,18 @@ import java.util.Date;
 @Component
 public class JwtAdapter implements GenerateTokenPort {
 
-    @Value("${kartier.jwt.secret}")
-    private String secret;
+    private final SecretKey cleDeSignature;
+    private final long expirationMs;
 
-    @Value("${kartier.jwt.expiration}")
-    private long expirationMs;
+    /**
+     * Le secret n'a pas de valeur par défaut : {@link CleJwt#depuis} le valide ici, donc au démarrage,
+     * et l'application ne démarre pas s'il est absent ou faible (#23).
+     */
+    public JwtAdapter(@Value("${kartier.jwt.secret:}") String secret,
+                      @Value("${kartier.jwt.expiration}") long expirationMs) {
+        this.cleDeSignature = CleJwt.depuis(secret);
+        this.expirationMs = expirationMs;
+    }
 
     @Override
     public String generateToken(User user) {
@@ -29,13 +34,13 @@ public class JwtAdapter implements GenerateTokenPort {
             .claim("role", user.getRole().name())
             .issuedAt(new Date())
             .expiration(new Date(System.currentTimeMillis() + expirationMs))
-            .signWith(getSigningKey())
+            .signWith(cleDeSignature)
             .compact();
     }
 
     public Claims extractClaims(String token) {
         return Jwts.parser()
-            .verifyWith(getSigningKey())
+            .verifyWith(cleDeSignature)
             .build()
             .parseSignedClaims(token)
             .getPayload();
@@ -51,10 +56,5 @@ public class JwtAdapter implements GenerateTokenPort {
         } catch (Exception e) {
             return false;
         }
-    }
-
-    private SecretKey getSigningKey() {
-        byte[] keyBytes = Decoders.BASE64.decode(secret);
-        return Keys.hmacShaKeyFor(keyBytes);
     }
 }
