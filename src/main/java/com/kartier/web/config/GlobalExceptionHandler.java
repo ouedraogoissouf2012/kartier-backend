@@ -2,7 +2,7 @@ package com.kartier.web.config;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
-import com.kartier.domain.exception.AccesDemandeRefuseException;
+import com.kartier.domain.exception.AccesRefuseException;
 import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
@@ -44,8 +44,9 @@ public class GlobalExceptionHandler {
             .body(ErrorResponse.of(400, message));
     }
 
-    @ExceptionHandler(AccesDemandeRefuseException.class)
-    public ResponseEntity<ErrorResponse> handleAccesDemandeRefuse(AccesDemandeRefuseException ex) {
+    /** Tout refus d'accès du domaine (demande #21, conversation #22…) : 403. */
+    @ExceptionHandler(AccesRefuseException.class)
+    public ResponseEntity<ErrorResponse> handleAccesRefuse(AccesRefuseException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
             .body(ErrorResponse.of(403, ex.getMessage()));
     }

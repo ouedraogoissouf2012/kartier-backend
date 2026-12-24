@@ -7,7 +7,8 @@ import java.util.UUID;
 
 public interface GetMessagesUseCase {
 
-    record Query(UUID conversationId, int page, int size) {}
+    /** {@code lecteurId} : l'utilisateur authentifié, qui doit participer à la conversation (#22). */
+    record Query(UUID conversationId, UUID lecteurId, int page, int size) {}
 
     List<Message> execute(Query query);
 }

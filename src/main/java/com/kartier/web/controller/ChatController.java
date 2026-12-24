@@ -63,10 +63,12 @@ public class ChatController {
     public ResponseEntity<List<MessageResponse>> getHistory(
         @PathVariable UUID conversationId,
         @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "50") int size
+        @RequestParam(defaultValue = "50") int size,
+        Authentication auth
     ) {
+        UUID lecteurId = UUID.fromString(auth.getName());
         return ResponseEntity.ok(
-            getMessages.execute(new GetMessagesUseCase.Query(conversationId, page, size))
+            getMessages.execute(new GetMessagesUseCase.Query(conversationId, lecteurId, page, size))
                 .stream().map(this::toMsgResponse).toList()
         );
     }
