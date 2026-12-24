@@ -25,6 +25,27 @@ public class User {
         return new Builder();
     }
 
+    /**
+     * Builder pré-rempli avec une copie de tous les champs de cet utilisateur : la façon sûre
+     * de produire une version modifiée sans perdre de donnée. Tout champ ajouté à {@code User}
+     * doit être recopié ici ({@code UserTest} échoue sinon).
+     */
+    public Builder toBuilder() {
+        return new Builder()
+            .id(id)
+            .nom(nom)
+            .email(email)
+            .telephone(telephone)
+            .password(password)
+            .role(role)
+            .photoUrl(photoUrl)
+            .quartierId(quartierId)
+            .actif(actif)
+            .verifie(verifie)
+            .createdAt(createdAt)
+            .updatedAt(updatedAt);
+    }
+
     // Méthodes métier
     public boolean isPrestataire() {
         return UserRole.PRESTATAIRE.equals(this.role);
