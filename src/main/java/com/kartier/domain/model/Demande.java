@@ -1,6 +1,11 @@
 package com.kartier.domain.model;
 
+import com.kartier.domain.exception.AccesDemandeRefuseException;
+import com.kartier.domain.exception.TransitionStatutInvalideException;
+
 import java.time.LocalDateTime;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 public class Demande {
@@ -23,6 +28,64 @@ public class Demande {
     private Demande() {}
 
     public static Builder builder() { return new Builder(); }
+
+    /** Builder pré-rempli avec une copie de tous les champs ({@code DemandeTest} échoue si un champ est oublié). */
+    public Builder toBuilder() {
+        return new Builder()
+            .id(id)
+            .clientId(clientId)
+            .clientNom(clientNom)
+            .prestataireId(prestataireId)
+            .prestataireNom(prestataireNom)
+            .categorie(categorie)
+            .titre(titre)
+            .description(description)
+            .adresse(adresse)
+            .latitude(latitude)
+            .longitude(longitude)
+            .statut(statut)
+            .createdAt(createdAt)
+            .updatedAt(updatedAt);
+    }
+
+    /**
+     * Rôle de l'utilisateur dans cette demande, s'il y participe. Si la même personne est à la fois
+     * client et prestataire, seuls les droits du client lui sont reconnus (moindre privilège).
+     */
+    public Optional<ParticipantDemande> participant(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        if (userId.equals(clientId)) {
+            return Optional.of(ParticipantDemande.CLIENT);
+        }
+        if (userId.equals(prestataireId)) {
+            return Optional.of(ParticipantDemande.PRESTATAIRE);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Nouvelle version de la demande au statut {@code cible}, si {@code userId} y participe et que la
+     * machine d'états le lui permet (#21). L'appelant étranger est refusé avant tout examen de la
+     * transition, pour ne rien lui apprendre de l'état de la demande.
+     *
+     * @throws AccesDemandeRefuseException        si l'utilisateur ne participe pas, ou si son rôle n'autorise pas la transition
+     * @throws TransitionStatutInvalideException  si la transition n'existe pas
+     */
+    public Demande changerStatut(UUID userId, StatutDemande cible) {
+        ParticipantDemande acteur = participant(userId)
+            .orElseThrow(() -> new AccesDemandeRefuseException("Vous ne participez pas à cette demande"));
+        // Set.of(...).contains(null) lèverait une NullPointerException : un statut absent est une transition invalide.
+        if (cible == null || !statut.suivantsPossibles().contains(cible)) {
+            throw new TransitionStatutInvalideException(statut, cible);
+        }
+        if (!statut.autorisesVers(cible).contains(acteur)) {
+            throw new AccesDemandeRefuseException(
+                "Le " + acteur.name().toLowerCase(Locale.ROOT) + " ne peut pas faire passer cette demande de " + statut + " à " + cible);
+        }
+        return toBuilder().statut(cible).build();
+    }
 
     public UUID getId()              { return id; }
     public UUID getClientId()        { return clientId; }

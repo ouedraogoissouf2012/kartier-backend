@@ -2,8 +2,10 @@ package com.kartier.web.config;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import com.kartier.domain.exception.AccesDemandeRefuseException;
 import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
+import com.kartier.domain.exception.TransitionStatutInvalideException;
 import com.kartier.domain.exception.UserAlreadyExistsException;
 import com.kartier.web.dto.response.ErrorResponse;
 import org.springframework.http.HttpStatus;
@@ -40,6 +42,18 @@ public class GlobalExceptionHandler {
             .collect(Collectors.joining(", "));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ErrorResponse.of(400, message));
+    }
+
+    @ExceptionHandler(AccesDemandeRefuseException.class)
+    public ResponseEntity<ErrorResponse> handleAccesDemandeRefuse(AccesDemandeRefuseException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .body(ErrorResponse.of(403, ex.getMessage()));
+    }
+
+    @ExceptionHandler(TransitionStatutInvalideException.class)
+    public ResponseEntity<ErrorResponse> handleTransitionStatutInvalide(TransitionStatutInvalideException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ErrorResponse.of(409, ex.getMessage()));
     }
 
     @ExceptionHandler(RoleInscriptionInterditException.class)

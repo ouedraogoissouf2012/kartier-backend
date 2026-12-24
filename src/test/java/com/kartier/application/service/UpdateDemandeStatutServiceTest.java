@@ -3,6 +3,8 @@ package com.kartier.application.service;
 import com.kartier.application.fake.InMemoryDemandeStore;
 import com.kartier.application.fake.RecordingNotificationPort;
 import com.kartier.application.port.in.UpdateDemandeStatutUseCase.Command;
+import com.kartier.domain.exception.AccesDemandeRefuseException;
+import com.kartier.domain.exception.TransitionStatutInvalideException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Notification;
@@ -20,16 +22,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Caractérise le comportement de notification du changement de statut.
- * Le contrôle de propriété et les transitions autorisées relèvent de l'issue #21
- * et ne sont volontairement pas figés ici.
+ * Changement de statut d'une demande (#21) : seul un participant agit, selon la machine d'états du
+ * domaine, et c'est l'autre partie qui est notifiée. Les règles détaillées sont dans {@code StatutDemandeTest}
+ * et {@code DemandeTest} ; ici, l'orchestration (enregistrement, notification, refus sans effet de bord).
  */
 class UpdateDemandeStatutServiceTest {
 
     private static final UUID DEMANDE = UUID.randomUUID();
     private static final UUID CLIENT = UUID.randomUUID();
     private static final UUID PRESTATAIRE = UUID.randomUUID();
-    private static final LocalDateTime CREEE_LE = LocalDateTime.of(2026, 3, 1, 10, 0);
+    private static final UUID INTRUS = UUID.randomUUID();
 
     private InMemoryDemandeStore demandes;
     private RecordingNotificationPort notifications;
@@ -42,43 +44,98 @@ class UpdateDemandeStatutServiceTest {
         service = new UpdateDemandeStatutService(demandes, demandes, notifications);
     }
 
-    @ParameterizedTest(name = "{0} → « {1} »")
+    @ParameterizedTest(name = "prestataire : {0} → {1} ⇒ « {2} » au client")
     @CsvSource({
-        "EN_COURS, Demande acceptée",
-        "ANNULEE,  Demande refusée",
-        "TERMINEE, Demande terminée",
-        "OUVERTE,  Demande mise à jour",
+        "OUVERTE,  EN_COURS, Demande acceptée",
+        "OUVERTE,  ANNULEE,  Demande refusée",
+        "EN_COURS, TERMINEE, Demande terminée",
     })
-    @DisplayName("le client reçoit une notification dont le titre dépend du nouveau statut")
-    void notifieLeClientSelonLeStatut(StatutDemande nouveauStatut, String titreAttendu) {
-        demandes.existe(demande(CLIENT));
+    @DisplayName("quand le prestataire agit, le client reçoit une notification selon le nouveau statut")
+    void prestataireNotifieLeClient(StatutDemande depart, StatutDemande cible, String titre) {
+        demandes.existe(demande(depart, CLIENT, PRESTATAIRE));
 
-        service.execute(new Command(DEMANDE, PRESTATAIRE, nouveauStatut));
+        Demande modifiee = service.execute(new Command(DEMANDE, PRESTATAIRE, cible));
 
-        assertThat(notifications.envoyees()).containsExactly(new Notification(
-            CLIENT,
-            titreAttendu,
-            titreAttendu + " : Fuite sous l'évier"));
+        assertThat(modifiee.getStatut()).isEqualTo(cible);
+        assertThat(demandes.sauvegardes()).singleElement().extracting(Demande::getStatut).isEqualTo(cible);
+        assertThat(notifications.envoyees()).containsExactly(
+            new Notification(CLIENT, titre, titre + " : Fuite sous l'évier"));
     }
 
     @Test
-    @DisplayName("seul le statut change, les autres données de la demande sont conservées")
+    @DisplayName("quand le client annule, c'est le prestataire qui est notifié (et non le client lui-même)")
+    void clientAnnuleEtNotifieLePrestataire() {
+        demandes.existe(demande(StatutDemande.OUVERTE, CLIENT, PRESTATAIRE));
+
+        Demande modifiee = service.execute(new Command(DEMANDE, CLIENT, StatutDemande.ANNULEE));
+
+        assertThat(modifiee.getStatut()).isEqualTo(StatutDemande.ANNULEE);
+        assertThat(notifications.envoyees()).containsExactly(
+            new Notification(PRESTATAIRE, "Demande annulée", "Demande annulée par le client : Fuite sous l'évier"));
+    }
+
+    @Test
+    @DisplayName("le client annule une demande sans prestataire : enregistrée, personne à notifier")
+    void clientAnnuleSansPrestataire() {
+        demandes.existe(demande(StatutDemande.OUVERTE, CLIENT, null));
+
+        service.execute(new Command(DEMANDE, CLIENT, StatutDemande.ANNULEE));
+
+        assertThat(demandes.sauvegardes()).singleElement().extracting(Demande::getStatut).isEqualTo(StatutDemande.ANNULEE);
+        assertThat(notifications.envoyees()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("un utilisateur étranger à la demande est refusé : rien n'est enregistré ni notifié (IDOR)")
+    void tiersRefuse() {
+        demandes.existe(demande(StatutDemande.EN_COURS, CLIENT, PRESTATAIRE));
+
+        assertThatThrownBy(() -> service.execute(new Command(DEMANDE, INTRUS, StatutDemande.TERMINEE)))
+            .isInstanceOf(AccesDemandeRefuseException.class);
+        assertThat(demandes.sauvegardes()).isEmpty();
+        assertThat(notifications.envoyees()).isEmpty();
+        assertThat(demandes.findById(DEMANDE)).get().extracting(Demande::getStatut).isEqualTo(StatutDemande.EN_COURS);
+    }
+
+    @Test
+    @DisplayName("le client ne peut pas accepter sa propre demande : rien n'est enregistré ni notifié")
+    void clientNePeutPasAccepter() {
+        demandes.existe(demande(StatutDemande.OUVERTE, CLIENT, PRESTATAIRE));
+
+        assertThatThrownBy(() -> service.execute(new Command(DEMANDE, CLIENT, StatutDemande.EN_COURS)))
+            .isInstanceOf(AccesDemandeRefuseException.class);
+        assertThat(demandes.sauvegardes()).isEmpty();
+        assertThat(notifications.envoyees()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("transition inexistante (une demande terminée ne se rouvre pas) : rien n'est enregistré ni notifié")
+    void transitionInexistante() {
+        demandes.existe(demande(StatutDemande.TERMINEE, CLIENT, PRESTATAIRE));
+
+        assertThatThrownBy(() -> service.execute(new Command(DEMANDE, PRESTATAIRE, StatutDemande.OUVERTE)))
+            .isInstanceOf(TransitionStatutInvalideException.class);
+        assertThat(demandes.sauvegardes()).isEmpty();
+        assertThat(notifications.envoyees()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("seul le statut change, toutes les autres données sont conservées (dont la date de mise à jour)")
     void conserveLesDonneesDeLaDemande() {
-        demandes.existe(demande(CLIENT));
+        demandes.existe(demande(StatutDemande.OUVERTE, CLIENT, PRESTATAIRE));
 
         Demande modifiee = service.execute(new Command(DEMANDE, PRESTATAIRE, StatutDemande.EN_COURS));
 
-        assertThat(modifiee.getStatut()).isEqualTo(StatutDemande.EN_COURS);
         assertThat(modifiee)
             .usingRecursiveComparison()
             .ignoringFields("statut")
-            .isEqualTo(demande(CLIENT));
+            .isEqualTo(demande(StatutDemande.OUVERTE, CLIENT, PRESTATAIRE));
     }
 
     @Test
     @DisplayName("aucune notification quand la demande n'a pas de client")
     void pasDeNotificationSansClient() {
-        demandes.existe(demande(null));
+        demandes.existe(demande(StatutDemande.OUVERTE, null, PRESTATAIRE));
 
         service.execute(new Command(DEMANDE, PRESTATAIRE, StatutDemande.EN_COURS));
 
@@ -97,7 +154,7 @@ class UpdateDemandeStatutServiceTest {
     @Test
     @DisplayName("aucune notification quand l'enregistrement du nouveau statut échoue")
     void pasDeNotificationSiLEnregistrementEchoue() {
-        demandes.existe(demande(CLIENT));
+        demandes.existe(demande(StatutDemande.EN_COURS, CLIENT, PRESTATAIRE));
         demandes.echouerAuProchainSave(new IllegalStateException("base indisponible"));
 
         assertThatThrownBy(() -> service.execute(new Command(DEMANDE, PRESTATAIRE, StatutDemande.TERMINEE)))
@@ -105,12 +162,12 @@ class UpdateDemandeStatutServiceTest {
         assertThat(notifications.envoyees()).isEmpty();
     }
 
-    private static Demande demande(UUID clientId) {
+    private static Demande demande(StatutDemande statut, UUID clientId, UUID prestataireId) {
         return Demande.builder()
             .id(DEMANDE)
             .clientId(clientId)
             .clientNom("Awa Koné")
-            .prestataireId(PRESTATAIRE)
+            .prestataireId(prestataireId)
             .prestataireNom("Yao Kouassi")
             .categorie(CategorieService.PLOMBERIE)
             .titre("Fuite sous l'évier")
@@ -118,8 +175,9 @@ class UpdateDemandeStatutServiceTest {
             .adresse("Cocody, Abidjan")
             .latitude(5.35)
             .longitude(-3.98)
-            .statut(StatutDemande.OUVERTE)
-            .createdAt(CREEE_LE)
+            .statut(statut)
+            .createdAt(LocalDateTime.of(2026, 3, 1, 10, 0))
+            .updatedAt(LocalDateTime.of(2026, 3, 2, 11, 0))
             .build();
     }
 }
