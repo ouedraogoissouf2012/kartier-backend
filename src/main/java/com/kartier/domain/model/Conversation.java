@@ -18,6 +18,11 @@ public class Conversation {
 
     public static Builder builder() { return new Builder(); }
 
+    /** Seuls le client et le prestataire de la conversation peuvent la lire, y écrire ou l'écouter (#22). */
+    public boolean participe(UUID userId) {
+        return userId != null && (userId.equals(clientId) || userId.equals(prestataireId));
+    }
+
     public UUID getId() { return id; }
     public UUID getDemandeId() { return demandeId; }
     public UUID getClientId() { return clientId; }
