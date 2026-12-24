@@ -5,6 +5,7 @@ import com.kartier.application.fake.InMemoryUserStore;
 import com.kartier.application.fake.Utilisateurs;
 import com.kartier.application.port.in.RegisterUserUseCase.Command;
 import com.kartier.application.port.in.RegisterUserUseCase.Result;
+import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.exception.UserAlreadyExistsException;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
@@ -22,9 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Non figés volontairement : l'inscription avec le rôle ADMIN, aujourd'hui acceptée (#20), et
- * l'absence de règle de robustesse du mot de passe (#35). Seuls les rôles CLIENT et PRESTATAIRE,
- * légitimes à l'inscription, sont exercés ici.
+ * Non figée volontairement : l'absence de règle de robustesse du mot de passe (#35).
  */
 class RegisterUserServiceTest {
 
@@ -83,6 +82,34 @@ class RegisterUserServiceTest {
             .isInstanceOf(UserAlreadyExistsException.class);
         assertThat(users.enregistres()).isEmpty();
         assertThat(jetonsEmisPour).isEmpty();
+    }
+
+    @Test
+    @DisplayName("rôle ADMIN : refus quel que soit l'appelant, rien n'est enregistré et aucun jeton n'est émis (#20)")
+    void administrateurRefuse() {
+        assertThatThrownBy(() -> service.execute(commande("pirate@example.test", UserRole.ADMIN)))
+            .isInstanceOf(RoleInscriptionInterditException.class)
+            .hasMessageContaining("ADMIN");
+        assertThat(users.enregistres()).isEmpty();
+        assertThat(jetonsEmisPour).isEmpty();
+    }
+
+    @Test
+    @DisplayName("rôle absent : refus, rien n'est enregistré")
+    void roleAbsentRefuse() {
+        assertThatThrownBy(() -> service.execute(commande("awa@example.test", null)))
+            .isInstanceOf(RoleInscriptionInterditException.class);
+        assertThat(users.enregistres()).isEmpty();
+        assertThat(jetonsEmisPour).isEmpty();
+    }
+
+    @Test
+    @DisplayName("le rôle est contrôlé avant l'email : une tentative ADMIN n'apprend pas si l'adresse existe")
+    void roleControleAvantEmail() {
+        users.existe(Utilisateurs.client(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> service.execute(commande("awa@example.test", UserRole.ADMIN)))
+            .isInstanceOf(RoleInscriptionInterditException.class);
     }
 
     private static Command commande(String email, UserRole role) {
