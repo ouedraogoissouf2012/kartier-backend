@@ -16,6 +16,7 @@ Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune 
 | `KARTIER_KYC_CLE_CHIFFREMENT` | **oui** | Clé maîtresse AES-256 des fichiers privés, encodée en base64 (exactement 32 octets). Générer avec `openssl rand -base64 32`. Elle chiffre les pièces d'identité ; la clé des messages vocaux en est dérivée (#12). Absente ou invalide : l'application **refuse de démarrer**. **La perdre rend toutes les pièces et tous les messages vocaux stockés illisibles.** |
 | `KARTIER_AUDIO_REPERTOIRE` | non | Chemin **absolu** du répertoire des messages vocaux (#12). Défaut : le sous-répertoire `messages-vocaux` de `KARTIER_KYC_REPERTOIRE`, donc sur le même volume persistant, sans rien configurer de plus. Relatif : l'application **refuse de démarrer**. Voir [Messages vocaux](#messages-vocaux-12). |
 | `KARTIER_SUIVI_PURGE_INTERVALLE`, `KARTIER_SUIVI_PURGE_DELAI_INITIAL` | non | Durées ISO-8601 (défaut `PT5M` chacune) de la purge des positions GPS expirées (#11) : intervalle entre deux purges, et délai avant la première. Voir [Suivi GPS](#suivi-gps-du-prestataire-11). |
+| `KARTIER_SEQUESTRE_INTERVALLE`, `KARTIER_SEQUESTRE_DELAI_INITIAL` | non | Durées ISO-8601 (défaut `PT5M` et `PT1M`) des tâches planifiées du séquestre (#5) : intervalle entre deux passages, et délai avant le premier. Voir [Séquestre des fonds](#séquestre-des-fonds-5). |
 | `KARTIER_HEATMAP_DUREE_CACHE` | non | Durée ISO-8601 pendant laquelle un calcul de la heatmap des demandes est servi par le cache en mémoire (#15). Défaut `PT1H` ; de `PT1S` à `PT24H`, sinon l'application **refuse de démarrer**. Voir [Heatmap des demandes](#heatmap-des-demandes-15). |
 
 Exemple en local (PowerShell) :
@@ -95,6 +96,26 @@ SELECT count(*) AS positions, min(recue_le) AS plus_ancienne FROM positions_suiv
 | Journal | Chaque calcul écrit une ligne `Heatmap <période> calculée en <n> ms` (logger `com.kartier.infrastructure.cache.CacheHeatmapMemoire`) : une lecture servie par le cache n'en écrit pas. |
 | Coût | Un calcul : deux requêtes (l'administrateur, l'agrégation) ; une lecture servie : une (l'administrateur). |
 | Données | Agrégats seulement : aucun identifiant d'utilisateur, aucune coordonnée de demande. |
+
+## Séquestre des fonds (#5)
+
+Kartier détient le paiement d'une demande jusqu'à la fin de la prestation, puis le libère au prestataire, le rembourse au client ou le répartit selon la décision d'un litige. Décisions et raisons : [`adr/0005-sequestre-des-fonds.md`](adr/0005-sequestre-des-fonds.md).
+
+| Sujet | Règle |
+|---|---|
+| Prestataire de paiement | **Aucun n'est intégré** (#4, en attente des clés sandbox). L'application démarre sans configuration de paiement ; aucun séquestre ne peut détenir de fonds (`HELD`), et aucun ordre de règlement n'est jamais noté transmis. |
+| Ouverture | À l'acceptation d'un devis : séquestre `PENDING` (« en attente de paiement »), au montant du devis. |
+| Libération | Par le client (`PUT /api/v1/demandes/{id}/sequestre/liberer`) une fois la demande terminée, ou automatiquement 7 jours après la clôture (fin du délai de signalement des litiges), au plus un intervalle plus tard. |
+| Litiges | Un litige en cours (signalement, médiation, arbitrage) gèle tout mouvement ; un litige tranché impose sa répartition. |
+| Tâches planifiées | Régularisation et transmission des règlements, toutes les `KARTIER_SEQUESTRE_INTERVALLE` (5 min). Idempotentes : plusieurs instances peuvent tourner. Journal `com.kartier.bootstrap.planification.PlanificationSequestres`. |
+
+Pour contrôler après déploiement :
+
+```sql
+SELECT statut, reglement, count(*), sum(montant_xof) FROM transactions GROUP BY statut, reglement ORDER BY statut;
+```
+
+Tant que #4 n'est pas livré, seuls `PENDING` et `CANCELLED` doivent apparaître. Un ordre `A_TRANSMETTRE` qui dure signifie que le prestataire de paiement est absent ou indisponible : le journal le dit à chaque passage (`ordre(s) de règlement en attente, non transmis`).
 
 ## Administrateur
 

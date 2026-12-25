@@ -2,16 +2,20 @@ package com.kartier.application.service;
 
 import com.kartier.application.fake.InMemoryDemandeStore;
 import com.kartier.application.fake.InMemoryDevisStore;
+import com.kartier.application.fake.InMemorySequestreStore;
 import com.kartier.application.fake.RecordingNotificationPort;
 import com.kartier.application.port.in.AccepterDevisUseCase.Command;
 import com.kartier.domain.exception.AccesDevisRefuseException;
 import com.kartier.domain.exception.ConflitDevisException;
+import com.kartier.domain.exception.ConflitSequestreException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Devis;
 import com.kartier.domain.model.Notification;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.model.StatutDevis;
+import com.kartier.domain.model.sequestre.Sequestre;
+import com.kartier.domain.model.sequestre.StatutSequestre;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,8 +30,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Acceptation d'un devis par le client de la demande (#49) : le montant accepté est figé, le prestataire
- * est notifié. Les règles détaillées sont dans {@code DevisTest}.
+ * Acceptation d'un devis par le client de la demande (#49) : le montant accepté est figé, le séquestre des fonds
+ * s'ouvre en attente de paiement (#5), le prestataire est notifié. Les règles détaillées sont dans {@code DevisTest}
+ * et {@code SequestreTest}.
  */
 class AccepterDevisServiceTest {
 
@@ -41,6 +46,7 @@ class AccepterDevisServiceTest {
 
     private final InMemoryDemandeStore demandes = new InMemoryDemandeStore();
     private final InMemoryDevisStore devis = new InMemoryDevisStore();
+    private final InMemorySequestreStore sequestres = new InMemorySequestreStore();
     private final RecordingNotificationPort notifications = new RecordingNotificationPort();
 
     @Test
@@ -58,6 +64,41 @@ class AccepterDevisServiceTest {
         assertThat(devis.findById(DEVIS)).contains(accepte);
         assertThat(notifications.envoyees()).containsExactly(new Notification(PRESTATAIRE, "Devis accepté",
             "Votre devis de 25 000 FCFA a été accepté pour : Fuite sous l'évier"));
+    }
+
+    @Test
+    @DisplayName("l'acceptation ouvre le séquestre de la demande, en attente de paiement, au montant du devis accepté (#5)")
+    void ouvreLeSequestre() {
+        demandes.existe(demande(StatutDemande.EN_COURS));
+        devis.existe(devisPropose());
+
+        service(MAINTENANT).execute(new Command(DEVIS, CLIENT));
+
+        assertThat(sequestres.ouvertures()).singleElement().satisfies(ouvert -> {
+            assertThat(ouvert.getId()).isNotNull();
+            assertThat(ouvert.getStatut()).isEqualTo(StatutSequestre.PENDING);
+            assertThat(ouvert.getDemandeId()).isEqualTo(DEMANDE);
+            assertThat(ouvert.getDevisId()).isEqualTo(DEVIS);
+            assertThat(ouvert.getClientId()).isEqualTo(CLIENT);
+            assertThat(ouvert.getPrestataireId()).isEqualTo(PRESTATAIRE);
+            assertThat(ouvert.getMontantXof()).isEqualTo(25_000);
+            assertThat(ouvert.getCreeLe()).isEqualTo(MAINTENANT);
+            assertThat(ouvert.getEncaisseLe()).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("aucune notification si le séquestre ne peut pas s'ouvrir : l'acceptation entière est annulée")
+    void pasDeNotificationSiLeSequestreEchoue() {
+        demandes.existe(demande(StatutDemande.OUVERTE));
+        devis.existe(devisPropose());
+        sequestres.existe(Sequestre.builder().id(UUID.randomUUID()).demandeId(DEMANDE).devisId(UUID.randomUUID())
+            .clientId(CLIENT).prestataireId(PRESTATAIRE).montantXof(1).statut(StatutSequestre.PENDING)
+            .creeLe(PROPOSE_LE).build());
+
+        assertThatThrownBy(() -> service(MAINTENANT).execute(new Command(DEVIS, CLIENT)))
+            .isInstanceOf(ConflitSequestreException.class);
+        assertThat(notifications.envoyees()).isEmpty();
     }
 
     @Test
@@ -147,12 +188,13 @@ class AccepterDevisServiceTest {
 
     private AccepterDevisService service(LocalDateTime maintenant) {
         Clock horloge = Clock.fixed(maintenant.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
-        return new AccepterDevisService(demandes, devis, devis, notifications, horloge);
+        return new AccepterDevisService(demandes, devis, devis, sequestres, notifications, horloge);
     }
 
     private void assertRienNEstEcritNiNotifie() {
         assertThat(devis.ajouts()).isEmpty();
         assertThat(devis.clotures()).isEmpty();
+        assertThat(sequestres.ouvertures()).isEmpty();
         assertThat(notifications.envoyees()).isEmpty();
     }
 

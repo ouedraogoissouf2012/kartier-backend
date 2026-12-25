@@ -57,6 +57,11 @@ kartier:
       # (ISO-8601) ne règlent que le temps pendant lequel une position expirée reste en base. Voir docs/configuration.md.
       intervalle: ${KARTIER_SUIVI_PURGE_INTERVALLE:PT5M}
       delai-initial: ${KARTIER_SUIVI_PURGE_DELAI_INITIAL:PT5M}
+  sequestre:
+    # #5 : tâches planifiées du séquestre (régularisation, transmission des règlements), durées ISO-8601. La libération
+    # automatique a lieu au plus un intervalle après la fin du délai de signalement. Voir docs/configuration.md.
+    intervalle: ${KARTIER_SEQUESTRE_INTERVALLE:PT5M}
+    delai-initial: ${KARTIER_SEQUESTRE_DELAI_INITIAL:PT1M}
   kyc:
     # Pièces d'identité (#8), voir docs/configuration.md. Aucune valeur par défaut : sans ces deux variables,
     # l'application refuse de démarrer (StockageDocumentFichierLocal).
