@@ -1,11 +1,13 @@
 package com.kartier.web.controller;
 
+import com.kartier.application.port.in.ComputeMatchingScoreUseCase;
 import com.kartier.application.port.in.CreateServiceUseCase;
-import com.kartier.application.port.in.SearchServicesUseCase;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.ServiceOffert;
+import com.kartier.domain.model.matching.ServiceClasse;
 import com.kartier.web.dto.request.CreateServiceRequest;
 import com.kartier.web.dto.response.ServiceOffertResponse;
+import com.kartier.web.dto.response.ServiceTrouveResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,22 +28,28 @@ import java.util.UUID;
 @SecurityRequirement(name = "bearerAuth")
 public class ServiceController {
 
-    private final SearchServicesUseCase searchServicesUseCase;
+    private final ComputeMatchingScoreUseCase computeMatchingScoreUseCase;
     private final CreateServiceUseCase createServiceUseCase;
 
     @GetMapping("/search")
-    @Operation(summary = "Rechercher des services à proximité")
-    public ResponseEntity<List<ServiceOffertResponse>> search(
+    @Operation(summary = "Rechercher des services à proximité, du plus pertinent au moins pertinent (score de matching, #13)",
+        description = "Au plus 50 services disponibles dans le rayon (5 km par défaut), triés par score de matching décroissant "
+            + "(35 × distance + 25 × Trust Score + 20 × disponibilité + 20 × historique avec l'utilisateur), puis par "
+            + "distance, puis par identifiant. 400 si les coordonnées ou le rayon sont invalides.")
+    public ResponseEntity<List<ServiceTrouveResponse>> search(
         @RequestParam double lat,
         @RequestParam double lon,
         @RequestParam(defaultValue = "5.0") double rayon,
-        @RequestParam(required = false) CategorieService categorie
+        @RequestParam(required = false) CategorieService categorie,
+        Authentication auth
     ) {
-        List<ServiceOffert> results = searchServicesUseCase.execute(
-            new SearchServicesUseCase.Query(lat, lon, rayon, categorie)
+        UUID clientId = UUID.fromString(auth.getName());
+
+        List<ServiceClasse> resultats = computeMatchingScoreUseCase.execute(
+            new ComputeMatchingScoreUseCase.Query(clientId, lat, lon, rayon, categorie)
         );
 
-        return ResponseEntity.ok(results.stream().map(this::toResponse).toList());
+        return ResponseEntity.ok(resultats.stream().map(ServiceTrouveResponse::from).toList());
     }
 
     @PostMapping

@@ -7,20 +7,18 @@ import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.domain.exception.PrestataireIntrouvableException;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.trustscore.CalculTrustScore;
-import com.kartier.domain.model.trustscore.Mesure;
-import com.kartier.domain.model.trustscore.MetriqueTrustScore;
+import com.kartier.domain.model.trustscore.DonneesTrustScore;
 import com.kartier.domain.model.trustscore.TrustScore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.UUID;
 
 /**
- * Réunit les sources du Trust Score d'un prestataire et délègue le calcul au domaine ({@link CalculTrustScore}).
+ * Réunit les sources du Trust Score d'un prestataire ({@link DonneesTrustScore}, partagé avec la recherche classée,
+ * #13) et délègue le calcul au domaine ({@link CalculTrustScore}).
  *
  * <ul>
  *   <li>note : évaluations reçues et déjà révélées ({@link LoadStatistiquesEvaluationsPort}) : une note encore
@@ -62,12 +60,11 @@ public class ComputeTrustScoreService implements ComputeTrustScoreUseCase {
             .filter(User::isPrestataire)
             .orElseThrow(() -> new PrestataireIntrouvableException(prestataireId));
 
-        Map<MetriqueTrustScore, Mesure> mesures = new EnumMap<>(MetriqueTrustScore.class);
         LocalDateTime maintenant = LocalDateTime.now(horloge);
-        mesures.put(MetriqueTrustScore.NOTE,
-            Mesure.note(loadStatistiquesEvaluationsPort.loadReveleesRecuesPar(prestataireId, maintenant)));
-        mesures.put(MetriqueTrustScore.COMPLETION, Mesure.completion(loadBilanDemandesPort.loadPourPrestataire(prestataireId)));
-        mesures.put(MetriqueTrustScore.VERIFICATION, Mesure.verification(prestataire.isVerifie()));
-        return CalculTrustScore.calculer(mesures);
+        DonneesTrustScore donnees = new DonneesTrustScore(
+            loadStatistiquesEvaluationsPort.loadReveleesRecuesPar(prestataireId, maintenant),
+            loadBilanDemandesPort.loadPourPrestataire(prestataireId),
+            prestataire.isVerifie());
+        return CalculTrustScore.calculer(donnees.mesures());
     }
 }

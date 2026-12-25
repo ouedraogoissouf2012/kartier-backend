@@ -33,6 +33,15 @@ class EvaluationJpaRepositoryRequetesTest {
     }
 
     @Test
+    @DisplayName("lecture par lot de la recherche classée (#13) : même filtre de révélation, groupée par évalué")
+    void lotFiltreSurLaRevelation() {
+        String jpql = requete("cumulerNotesRecuesParLot");
+
+        assertThat(jpql).contains("FROM EvaluationEntity e WHERE e.evalueId IN :evalueIds AND e.revealedAt <= :instant");
+        assertThat(jpql).endsWith("GROUP BY e.evalueId");
+    }
+
+    @Test
     @DisplayName("les évaluations du profil sont triées de la plus récente à la plus ancienne")
     void tri() {
         assertThat(requete("findReveleesRecues")).endsWith("ORDER BY e.createdAt DESC");

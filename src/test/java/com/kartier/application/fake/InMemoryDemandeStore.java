@@ -1,11 +1,13 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.port.out.LoadActiviteDemandesPort;
 import com.kartier.application.port.out.LoadBilanDemandesPort;
 import com.kartier.application.port.out.LoadDemandePort;
 import com.kartier.application.port.out.LockDemandePort;
 import com.kartier.application.port.out.SaveDemandePort;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.StatutDemande;
+import com.kartier.domain.model.matching.ActiviteDemandes;
 import com.kartier.domain.model.trustscore.BilanDemandes;
 
 import java.util.ArrayList;
@@ -13,20 +15,25 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * Implémentation en mémoire des ports de persistance des demandes (substitut LSP
- * de {@code DemandePersistenceAdapter} et {@code BilanDemandesPersistenceAdapter}). Comme l'adapter réel,
- * {@link #save} attribue un identifiant aux demandes qui n'en ont pas ; le bilan compte les demandes
- * actuelles du prestataire, enregistrées ou non par {@link #save}. Un seul fil d'exécution : le verrou de
- * {@link #chargerEtVerrouiller} n'a rien à sérialiser, il est seulement enregistré pour être vérifié.
+ * de {@code DemandePersistenceAdapter}, {@code BilanDemandesPersistenceAdapter} et
+ * {@code ActiviteDemandesPersistenceAdapter}). Comme l'adapter réel, {@link #save} attribue un identifiant aux demandes
+ * qui n'en ont pas ; le bilan et l'activité comptent les demandes actuelles du prestataire, enregistrées ou non par
+ * {@link #save} ; l'activité rend une entrée par prestataire demandé, et chaque lot reçu est enregistré (garde contre
+ * les lectures une à une, #13). Un seul fil d'exécution : le verrou de {@link #chargerEtVerrouiller} n'a rien à
+ * sérialiser, il est seulement enregistré pour être vérifié.
  */
-public class InMemoryDemandeStore implements LoadDemandePort, LockDemandePort, SaveDemandePort, LoadBilanDemandesPort {
+public class InMemoryDemandeStore implements LoadDemandePort, LockDemandePort, SaveDemandePort, LoadBilanDemandesPort,
+    LoadActiviteDemandesPort {
 
     private final Map<UUID, Demande> demandes = new LinkedHashMap<>();
     private final List<Demande> sauvegardes = new ArrayList<>();
     private final List<UUID> verrouillees = new ArrayList<>();
+    private final List<Set<UUID>> lotsActivite = new ArrayList<>();
     private RuntimeException echecAuProchainSave;
 
     @Override
@@ -69,6 +76,17 @@ public class InMemoryDemandeStore implements LoadDemandePort, LockDemandePort, S
         return new BilanDemandes(compter(siennes, StatutDemande.TERMINEE), compter(siennes, StatutDemande.ANNULEE));
     }
 
+    @Override
+    public Map<UUID, ActiviteDemandes> loadPourPrestataires(Set<UUID> prestataireIds) {
+        lotsActivite.add(Set.copyOf(prestataireIds));
+        Map<UUID, ActiviteDemandes> parPrestataire = new LinkedHashMap<>();
+        for (UUID prestataire : prestataireIds) {
+            parPrestataire.put(prestataire, new ActiviteDemandes(
+                loadPourPrestataire(prestataire), compter(findByPrestataireId(prestataire), StatutDemande.EN_COURS)));
+        }
+        return parPrestataire;
+    }
+
     private static long compter(List<Demande> demandes, StatutDemande statut) {
         return demandes.stream().filter(d -> d.getStatut() == statut).count();
     }
@@ -86,6 +104,11 @@ public class InMemoryDemandeStore implements LoadDemandePort, LockDemandePort, S
     /** Identifiants reçus par {@link #chargerEtVerrouiller}, dans l'ordre d'appel. */
     public List<UUID> verrouillees() {
         return List.copyOf(verrouillees);
+    }
+
+    /** Lots reçus par {@link #loadPourPrestataires}, dans l'ordre d'appel. */
+    public List<Set<UUID>> lotsActivite() {
+        return List.copyOf(lotsActivite);
     }
 
     /** Demandes telles que reçues par {@link #save}, dans l'ordre d'appel. */

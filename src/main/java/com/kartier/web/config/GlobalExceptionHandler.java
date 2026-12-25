@@ -17,6 +17,7 @@ import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.exception.MessageVocalInvalideException;
 import com.kartier.domain.exception.MessageVocalTropVolumineuxException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
+import com.kartier.domain.exception.RayonRechercheInvalideException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
@@ -124,6 +125,13 @@ public class GlobalExceptionHandler {
     /** Coordonnées GPS hors bornes ou non finies (#11). */
     @ExceptionHandler(CoordonneesInvalidesException.class)
     public ResponseEntity<ErrorResponse> handleCoordonneesInvalides(CoordonneesInvalidesException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /** Rayon de recherche non fini (#13). */
+    @ExceptionHandler(RayonRechercheInvalideException.class)
+    public ResponseEntity<ErrorResponse> handleRayonRechercheInvalide(RayonRechercheInvalideException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ErrorResponse.of(400, ex.getMessage()));
     }
