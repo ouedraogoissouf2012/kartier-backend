@@ -72,10 +72,34 @@ public interface LitigeJpaRepository extends JpaRepository<LitigeEntity, UUID> {
     BilanLitigesLigne bilanPourPrestataire(@Param("prestataireId") UUID prestataireId,
                                            @Param("clotureAuPlusTard") LocalDateTime clotureAuPlusTard);
 
+    /**
+     * {@link #bilanPourPrestataire} pour plusieurs prestataires en une requête (recherche classée, #13), mêmes
+     * définitions, groupé par prestataire. Un prestataire sans prestation dont l'issue est connue n'a pas de ligne.
+     * {@code SourcesMatchingParLotIT} vérifie que chaque ligne est exactement le bilan de la lecture unitaire.
+     */
+    @Query(value = """
+        SELECT d.prestataire_id AS prestataireId,
+               COUNT(*) AS prestations,
+               COALESCE(SUM(CASE WHEN l.statut = 'RESOLVED' THEN 100 - l.part_prestataire_pourcent ELSE 0 END), 0) AS pertes
+        FROM demandes d
+        LEFT JOIN disputes l ON l.demande_id = d.id AND l.statut <> 'CLOSED'
+        WHERE d.prestataire_id IN (:prestataireIds)
+          AND (l.statut = 'RESOLVED'
+               OR (l.id IS NULL AND d.statut = 'TERMINEE' AND d.updated_at <= :clotureAuPlusTard))
+        GROUP BY d.prestataire_id
+        """, nativeQuery = true)
+    List<BilanLitigesParPrestataire> bilanPourPrestataires(@Param("prestataireIds") Collection<UUID> prestataireIds,
+                                                           @Param("clotureAuPlusTard") LocalDateTime clotureAuPlusTard);
+
     /** Ligne de {@link #bilanPourPrestataire}. */
     interface BilanLitigesLigne {
         long getPrestations();
 
         long getPertes();
+    }
+
+    /** Ligne de {@link #bilanPourPrestataires}. */
+    interface BilanLitigesParPrestataire extends BilanLitigesLigne {
+        UUID getPrestataireId();
     }
 }

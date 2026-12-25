@@ -1,6 +1,7 @@
 package com.kartier.application.fake;
 
 import com.kartier.application.port.out.LoadEvaluationsDemandePort;
+import com.kartier.application.port.out.LoadStatistiquesEvaluationsParLotPort;
 import com.kartier.application.port.out.LoadStatistiquesEvaluationsPort;
 import com.kartier.application.port.out.ProfilePort;
 import com.kartier.application.port.out.SaveEvaluationPort;
@@ -13,13 +14,15 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * {@link ProfilePort}, {@link LoadStatistiquesEvaluationsPort}, {@link LoadEvaluationsDemandePort} et
- * {@link SaveEvaluationPort} en mémoire (substitut LSP de {@code ProfilePersistenceAdapter},
+ * {@link ProfilePort}, {@link LoadStatistiquesEvaluationsPort}, {@link LoadStatistiquesEvaluationsParLotPort},
+ * {@link LoadEvaluationsDemandePort} et {@link SaveEvaluationPort} en mémoire (substitut LSP de {@code ProfilePersistenceAdapter},
  * {@code StatistiquesEvaluationsPersistenceAdapter} et {@code EvaluationPersistenceAdapter}), sur les mêmes
  * évaluations : une évaluation enregistrée par la revue compte dans le profil et les statistiques dès qu'elle
  * est révélée.
@@ -31,22 +34,28 @@ import java.util.UUID;
  *       ne se recopie pas dans le substitut ;</li>
  *   <li>la note moyenne vaut {@code null} quand aucune évaluation n'est visible, le cumul 0 évaluation pour une
  *       somme de 0 ; un quartier inconnu se nomme « Quartier inconnu » ;</li>
+ *   <li>la lecture par lot rend une entrée par évalué demandé, avec le même filtre de révélation ; chaque lot reçu
+ *       est enregistré (garde contre les lectures une à une, #13) ;</li>
  *   <li>une seconde évaluation du même évaluateur sur la même demande viole l'unicité
  *       {@code (demande_id, evaluateur_id)} : {@link ConflitEvaluationException} ;</li>
  *   <li>révéler une évaluation inexistante est une erreur.</li>
  * </ul>
  */
 public class InMemoryProfileStore implements ProfilePort, LoadStatistiquesEvaluationsPort,
-    LoadEvaluationsDemandePort, SaveEvaluationPort {
+    LoadStatistiquesEvaluationsParLotPort, LoadEvaluationsDemandePort, SaveEvaluationPort {
 
     private final List<ServiceOffert> services = new ArrayList<>();
     private final List<Evaluation> evaluations = new ArrayList<>();
     private final Map<UUID, String> quartiers = new HashMap<>();
     private final List<Evaluation> enregistrees = new ArrayList<>();
     private final List<Revelation> revelations = new ArrayList<>();
+    private final List<LotStatistiques> lotsStatistiques = new ArrayList<>();
 
     /** Appel reçu par {@link #reveler}. */
     public record Revelation(UUID evaluationId, LocalDateTime instant) {}
+
+    /** Appel reçu par {@link #loadReveleesRecuesParLot}. */
+    public record LotStatistiques(Set<UUID> evalueIds, LocalDateTime instant) {}
 
     public void existe(ServiceOffert service) {
         services.add(service);
@@ -98,6 +107,18 @@ public class InMemoryProfileStore implements ProfilePort, LoadStatistiquesEvalua
         return new StatistiquesEvaluations(siennes.size(), siennes.stream().mapToLong(Evaluation::getNote).sum());
     }
 
+    // ---- LoadStatistiquesEvaluationsParLotPort ----
+
+    @Override
+    public Map<UUID, StatistiquesEvaluations> loadReveleesRecuesParLot(Set<UUID> evalueIds, LocalDateTime instant) {
+        lotsStatistiques.add(new LotStatistiques(Set.copyOf(evalueIds), instant));
+        Map<UUID, StatistiquesEvaluations> parEvalue = new LinkedHashMap<>();
+        for (UUID evalueId : evalueIds) {
+            parEvalue.put(evalueId, loadReveleesRecuesPar(evalueId, instant));
+        }
+        return parEvalue;
+    }
+
     // ---- LoadEvaluationsDemandePort ----
 
     @Override
@@ -137,6 +158,11 @@ public class InMemoryProfileStore implements ProfilePort, LoadStatistiquesEvalua
     /** Appels à {@link #reveler}, dans l'ordre. */
     public List<Revelation> revelations() {
         return List.copyOf(revelations);
+    }
+
+    /** Appels à {@link #loadReveleesRecuesParLot}, dans l'ordre. */
+    public List<LotStatistiques> lotsStatistiques() {
+        return List.copyOf(lotsStatistiques);
     }
 
     /** État actuel de toutes les évaluations, révélées ou non. */

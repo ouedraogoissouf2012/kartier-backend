@@ -4,12 +4,17 @@ import com.kartier.application.port.out.LoadServicePort;
 import com.kartier.application.port.out.SaveServicePort;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.ServiceOffert;
+import com.kartier.domain.model.matching.RayonRecherche;
+import com.kartier.domain.vo.GeoLocation;
 import com.kartier.infrastructure.persistence.entity.ServiceOffertEntity;
 import com.kartier.infrastructure.persistence.repository.ServiceOffertJpaRepository;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -18,20 +23,25 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ServicePersistenceAdapter implements LoadServicePort, SaveServicePort {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ServicePersistenceAdapter.class);
+
     private final ServiceOffertJpaRepository repository;
 
+    /**
+     * Une ligne de plus que la limite est lue : si elle existe, le rayon contient plus de candidats que la recherche
+     * n'en note, et c'est journalisé (les plus éloignés ne sont pas classés, voir {@code ComputeMatchingScoreService}).
+     */
     @Override
-    public List<ServiceOffert> findNearby(
-        double latitude,
-        double longitude,
-        double rayonKm,
-        CategorieService categorie
-    ) {
+    public List<ServiceOffert> findCandidats(GeoLocation position, RayonRecherche rayon, CategorieService categorie, int limite) {
         String cat = categorie != null ? categorie.name() : null;
-        return repository.findNearbyRaw(latitude, longitude, rayonKm, cat)
-            .stream()
-            .map(this::mapRow)
-            .toList();
+        List<Object[]> lignes = repository.findCandidatsRaw(position.latitude(), position.longitude(), rayon.km(), cat,
+            Math.addExact(limite, 1));
+        if (lignes.size() > limite) {
+            LOG.warn("Recherche : plus de {} candidats dans un rayon de {} km (catégorie {}) ; seuls les {} plus proches sont classés",
+                limite, rayon.km(), cat != null ? cat : "toutes", limite);
+            lignes = lignes.subList(0, limite);
+        }
+        return lignes.stream().map(ServicePersistenceAdapter::candidat).toList();
     }
 
     @Override
@@ -59,22 +69,48 @@ public class ServicePersistenceAdapter implements LoadServicePort, SaveServicePo
             .build();
     }
 
-    private ServiceOffert mapRow(Object[] row) {
+    /**
+     * Une ligne de {@code findCandidatsRaw}, colonne par colonne. Les types sont ceux du pilote PostgreSQL ; une date
+     * arrive en {@link Timestamp} (sa forme texte, « 2026-12-25 06:20:58.1 », n'est pas lisible par
+     * {@link LocalDateTime#parse} : c'est ce qui faisait échouer toute recherche non vide avant #13).
+     */
+    private static ServiceOffert candidat(Object[] ligne) {
         return ServiceOffert.builder()
-            .id(UUID.fromString(row[0].toString()))
-            .prestataireId(UUID.fromString(row[1].toString()))
-            .categorie(CategorieService.valueOf(row[2].toString()))
-            .titre(row[3].toString())
-            .description(row[4] != null ? row[4].toString() : null)
-            .tarif(row[5] != null ? new BigDecimal(row[5].toString()) : null)
-            .disponible(Boolean.parseBoolean(row[6].toString()))
-            .createdAt(row[7] != null ? LocalDateTime.parse(row[7].toString()) : null)
-            .prestataireNom(row[8] != null ? row[8].toString() : null)
-            .prestatairePhotoUrl(row[9] != null ? row[9].toString() : null)
-            .prestataireLatitude(row[10] != null ? Double.parseDouble(row[10].toString()) : null)
-            .prestataireLongitude(row[11] != null ? Double.parseDouble(row[11].toString()) : null)
-            .prestataireVerifie(row[12] != null && Boolean.parseBoolean(row[12].toString()))
-            .distanceKm(row[13] != null ? Double.parseDouble(row[13].toString()) : null)
+            .id(uuid(ligne[0]))
+            .prestataireId(uuid(ligne[1]))
+            .categorie(CategorieService.valueOf((String) ligne[2]))
+            .titre((String) ligne[3])
+            .description((String) ligne[4])
+            .tarif((BigDecimal) ligne[5])
+            .disponible((Boolean) ligne[6])
+            .createdAt(dateHeure(ligne[7]))
+            .prestataireNom((String) ligne[8])
+            .prestatairePhotoUrl((String) ligne[9])
+            .prestataireLatitude(nombre(ligne[10]))
+            .prestataireLongitude(nombre(ligne[11]))
+            .prestataireVerifie((Boolean) ligne[12])
+            .distanceKm(nombre(ligne[13]))
             .build();
+    }
+
+    private static UUID uuid(Object valeur) {
+        return valeur instanceof UUID id ? id : UUID.fromString(valeur.toString());
+    }
+
+    private static Double nombre(Object valeur) {
+        return valeur == null ? null : ((Number) valeur).doubleValue();
+    }
+
+    private static LocalDateTime dateHeure(Object valeur) {
+        if (valeur == null) {
+            return null;
+        }
+        if (valeur instanceof LocalDateTime dateHeure) {
+            return dateHeure;
+        }
+        if (valeur instanceof Timestamp horodatage) {
+            return horodatage.toLocalDateTime();
+        }
+        throw new IllegalStateException("Date de création d'un type inattendu : " + valeur.getClass().getName());
     }
 }
