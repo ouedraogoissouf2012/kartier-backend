@@ -1,8 +1,10 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.port.out.LoadStatistiquesEvaluationsPort;
 import com.kartier.application.port.out.ProfilePort;
 import com.kartier.domain.model.Evaluation;
 import com.kartier.domain.model.ServiceOffert;
+import com.kartier.domain.model.trustscore.StatistiquesEvaluations;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,11 +13,13 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * {@link ProfilePort} en mémoire (substitut LSP de {@code ProfilePersistenceAdapter}). Comme la
- * requête réelle {@code AVG}, la note moyenne vaut {@code null} quand il n'y a aucune évaluation ;
- * un quartier inconnu se nomme « Quartier inconnu ».
+ * {@link ProfilePort} et {@link LoadStatistiquesEvaluationsPort} en mémoire (substitut LSP de
+ * {@code ProfilePersistenceAdapter} et {@code StatistiquesEvaluationsPersistenceAdapter}), sur les mêmes
+ * évaluations : une évaluation enregistrée compte aussitôt dans les statistiques. Comme la requête réelle
+ * {@code AVG}, la note moyenne vaut {@code null} quand il n'y a aucune évaluation, alors que le cumul vaut
+ * 0 évaluation pour une somme de 0 ; un quartier inconnu se nomme « Quartier inconnu ».
  */
-public class InMemoryProfileStore implements ProfilePort {
+public class InMemoryProfileStore implements ProfilePort, LoadStatistiquesEvaluationsPort {
 
     private final List<ServiceOffert> services = new ArrayList<>();
     private final List<Evaluation> evaluations = new ArrayList<>();
@@ -74,6 +78,12 @@ public class InMemoryProfileStore implements ProfilePort {
     @Override
     public String findQuartierNom(UUID quartierId) {
         return quartiers.getOrDefault(quartierId, "Quartier inconnu");
+    }
+
+    @Override
+    public StatistiquesEvaluations loadRecuesPar(UUID evalueId) {
+        List<Evaluation> siennes = findEvaluationsByEvalue(evalueId);
+        return new StatistiquesEvaluations(siennes.size(), siennes.stream().mapToLong(Evaluation::getNote).sum());
     }
 
     /** Évaluations reçues par {@link #saveEvaluation}. */
