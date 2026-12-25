@@ -1,6 +1,7 @@
 package com.kartier.application.fake;
 
 import com.kartier.application.port.out.ConversationPort;
+import com.kartier.application.port.out.LoadMessagePort;
 import com.kartier.domain.model.Conversation;
 import com.kartier.domain.model.Message;
 
@@ -13,7 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Implémentation en mémoire de {@link ConversationPort} (substitut LSP de
+ * Implémentation en mémoire de {@link ConversationPort} et {@link LoadMessagePort} (substitut LSP de
  * {@code ConversationPersistenceAdapter}). Elle reproduit le contrat des requêtes réelles :
  * <ul>
  *   <li>conversations où l'utilisateur est client OU prestataire, les plus récentes d'abord ;</li>
@@ -21,10 +22,12 @@ import java.util.UUID;
  *   <li>conversation existante : même client et même prestataire, et même demande si une demande
  *       est précisée ({@code :demandeId IS NULL OR c.demandeId = :demandeId}) ; la requête réelle
  *       échoue si plusieurs conversations correspondent, ce substitut aussi ;</li>
- *   <li>nom d'un auteur inconnu : « Inconnu » ; un message enregistré est toujours non lu.</li>
+ *   <li>nom d'un auteur inconnu : « Inconnu » ; un message enregistré est toujours non lu, et garde son texte ou
+ *       son audio et sa date ;</li>
+ *   <li>un message se retrouve par son identifiant, quelle que soit sa conversation.</li>
  * </ul>
  */
-public class InMemoryConversationStore implements ConversationPort {
+public class InMemoryConversationStore implements ConversationPort, LoadMessagePort {
 
     private final List<Conversation> conversations = new ArrayList<>();
     private final List<Message> messages = new ArrayList<>();
@@ -103,11 +106,18 @@ public class InMemoryConversationStore implements ConversationPort {
             .auteurId(message.getAuteurId())
             .auteurNom(message.getAuteurNom())
             .contenu(message.getContenu())
+            .audio(message.getAudio())
             .lu(false)
+            .createdAt(message.getCreatedAt())
             .build();
         messages.add(persiste);
         envoyes.add(persiste);
         return persiste;
+    }
+
+    @Override
+    public Optional<Message> findMessageById(UUID messageId) {
+        return messages.stream().filter(m -> messageId.equals(m.getId())).findFirst();
     }
 
     @Override

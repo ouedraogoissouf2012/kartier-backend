@@ -1,8 +1,11 @@
 package com.kartier.infrastructure.persistence.adapter;
 
 import com.kartier.application.port.out.ConversationPort;
+import com.kartier.application.port.out.LoadMessagePort;
 import com.kartier.domain.model.Conversation;
 import com.kartier.domain.model.Message;
+import com.kartier.domain.model.TypeMessage;
+import com.kartier.domain.model.audio.ReferenceAudio;
 import com.kartier.infrastructure.persistence.entity.ConversationEntity;
 import com.kartier.infrastructure.persistence.entity.MessageEntity;
 import com.kartier.infrastructure.persistence.repository.ConversationJpaRepository;
@@ -12,13 +15,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-public class ConversationPersistenceAdapter implements ConversationPort {
+public class ConversationPersistenceAdapter implements ConversationPort, LoadMessagePort {
 
     private final ConversationJpaRepository convRepo;
     private final MessageJpaRepository msgRepo;
@@ -53,16 +57,28 @@ public class ConversationPersistenceAdapter implements ConversationPort {
         return convRepo.findById(id).map(this::toDomainWithNames);
     }
 
+    /** Texte ou message vocal (#12), avec la date fixée par le domaine. */
     @Override
     public Message saveMessage(Message message) {
+        ReferenceAudio audio = message.getAudio();
         MessageEntity entity = MessageEntity.builder()
             .conversationId(message.getConversationId())
             .auteurId(message.getAuteurId())
+            .type(message.getType())
             .contenu(message.getContenu())
+            .cleAudio(audio == null ? null : audio.cle())
+            .formatAudio(audio == null ? null : audio.format())
+            .dureeAudioMs(audio == null ? null : Math.toIntExact(audio.duree().toMillis()))
             .lu(false)
+            .createdAt(message.getCreatedAt())
             .build();
         MessageEntity saved = msgRepo.save(entity);
         return toMessageDomain(saved, message.getAuteurNom());
+    }
+
+    @Override
+    public Optional<Message> findMessageById(UUID messageId) {
+        return msgRepo.findById(messageId).map(e -> toMessageDomain(e, findAuteurNom(e.getAuteurId())));
     }
 
     @Override
@@ -105,6 +121,9 @@ public class ConversationPersistenceAdapter implements ConversationPort {
             .auteurId(e.getAuteurId())
             .auteurNom(auteurNom)
             .contenu(e.getContenu())
+            .audio(e.getType() == TypeMessage.AUDIO
+                ? new ReferenceAudio(e.getCleAudio(), e.getFormatAudio(), Duration.ofMillis(e.getDureeAudioMs()))
+                : null)
             .lu(e.isLu())
             .createdAt(e.getCreatedAt())
             .build();
