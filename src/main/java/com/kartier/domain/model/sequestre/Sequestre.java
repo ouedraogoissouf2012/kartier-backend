@@ -303,10 +303,11 @@ public final class Sequestre {
         return maintenant.minus(Litige.DELAI_DE_SIGNALEMENT);
     }
 
+    /**
+     * Fonds attribués selon {@code repartitionDesFonds}, dont la somme vaut le montant séquestré : le montant entier, ou
+     * {@link DecisionLitige#repartir}, exacte par construction. La base le refuse aussi ({@code ck_transactions_repartition}).
+     */
     private Sequestre regler(Repartition repartitionDesFonds, MotifCloture motif, UUID litigeApplique, LocalDateTime maintenant) {
-        if (repartitionDesFonds.partPrestataireXof() + repartitionDesFonds.partClientXof() != montantXof) {
-            throw new IllegalStateException("Répartition " + repartitionDesFonds + " différente du montant séquestré " + montantXof);
-        }
         return vers(StatutSequestre.pour(repartitionDesFonds))
             .motifCloture(motif)
             .closLe(horodatage(maintenant))
