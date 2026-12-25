@@ -23,7 +23,10 @@ public enum MetriqueTrustScore {
     /** Compte vérifié par un administrateur (1) ou non (0). */
     VERIFICATION(15, false),
 
-    /** 1 − taux de litiges. Pas de litiges sur la plateforme avant #9 : toujours indisponible. */
+    /**
+     * 1 − taux de litiges perdus (#9) : part perdue des litiges tranchés, sur les prestations dont l'issue est connue
+     * ({@link BilanLitiges}). Un litige seulement ouvert, ou retiré, ne compte pas.
+     */
     LITIGES(15, true);
 
     private final int poids;

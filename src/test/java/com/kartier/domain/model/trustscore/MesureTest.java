@@ -69,6 +69,32 @@ class MesureTest {
     }
 
     @Nested
+    @DisplayName("litiges (#9) : 1 − pertes / prestations")
+    class Litiges {
+
+        @ParameterizedTest(name = "{0} prestation(s), pertes {1} centièmes → {2}/{3} sur {0}")
+        @CsvSource({
+            "5, 0,   1,  1",   // aucun litige perdu : le maximum
+            "4, 100, 3,  4",   // un litige perdu en entier sur 4 prestations
+            "4, 60,  17, 20",  // un partage laissant 40 % au prestataire : 0,6 litige perdu
+            "3, 300, 0,  1",   // trois litiges perdus sur trois : le minimum
+            "2, 150, 1,  4",
+        })
+        @DisplayName("chaque litige tranché compte pour la part que le prestataire a perdue")
+        void taux(long prestations, long pertes, long numerateur, long denominateur) {
+            Mesure mesure = Mesure.litiges(new BilanLitiges(prestations, pertes));
+
+            assertThat(mesure).isEqualTo(new Mesure(numerateur, denominateur, prestations));
+        }
+
+        @Test
+        @DisplayName("aucune prestation dont l'issue est connue : aucune observation, pas un taux de 100 %")
+        void sansPrestation() {
+            assertThat(Mesure.litiges(new BilanLitiges(0, 0))).isEqualTo(Mesure.sansObservation());
+        }
+    }
+
+    @Nested
     @DisplayName("vérification : 1 ou 0")
     class Verification {
 

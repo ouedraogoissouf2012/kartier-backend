@@ -1,5 +1,6 @@
 package com.kartier.infrastructure.persistence.adapter;
 
+import com.kartier.application.port.out.LoadAdministrateursPort;
 import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.SaveUserPort;
 import com.kartier.domain.model.User;
@@ -14,7 +15,7 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-public class UserPersistenceAdapter implements SaveUserPort, LoadUserPort {
+public class UserPersistenceAdapter implements SaveUserPort, LoadUserPort, LoadAdministrateursPort {
 
     private final UserJpaRepository repository;
     private final UserPersistenceMapper mapper;
@@ -39,6 +40,11 @@ public class UserPersistenceAdapter implements SaveUserPort, LoadUserPort {
     @Override
     public boolean existsByEmail(String email) {
         return repository.existsByEmail(email);
+    }
+
+    @Override
+    public List<UUID> administrateursActifs() {
+        return repository.findIdsAdministrateursActifs();
     }
 
     @Override
