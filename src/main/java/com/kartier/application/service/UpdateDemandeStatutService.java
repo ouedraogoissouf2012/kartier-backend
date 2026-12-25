@@ -1,44 +1,57 @@
 package com.kartier.application.service;
 
 import com.kartier.application.port.in.UpdateDemandeStatutUseCase;
-import com.kartier.application.port.out.LoadDemandePort;
+import com.kartier.application.port.out.EffacerPositionSuiviPort;
+import com.kartier.application.port.out.LockDemandePort;
 import com.kartier.application.port.out.NotificationPort;
 import com.kartier.application.port.out.SaveDemandePort;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Notification;
 import com.kartier.domain.model.ParticipantDemande;
+import com.kartier.domain.model.PositionSuivi;
 import com.kartier.domain.model.StatutDemande;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Changement de statut d'une demande par l'un de ses participants (#21). Les règles (qui peut faire quoi,
- * depuis quel statut) appartiennent au domaine : {@link Demande#changerStatut}. Ici : charger, appliquer,
- * enregistrer, puis prévenir l'autre partie.
+ * depuis quel statut) appartiennent au domaine : {@link Demande#changerStatut}. Ici : charger en verrouillant,
+ * appliquer, enregistrer, effacer la position du prestataire si le suivi s'arrête (#11), puis prévenir l'autre partie.
+ *
+ * <p>Le verrou sérialise ce changement avec une publication de position concurrente ({@code PublierPositionService}
+ * verrouille la même demande) : sans lui, l'effacement pourrait passer avant l'écriture de la position et la laisser
+ * sur une demande close. Il sérialise aussi deux changements de statut simultanés.
  */
 @Service
 @Transactional
 public class UpdateDemandeStatutService implements UpdateDemandeStatutUseCase {
 
-    private final LoadDemandePort loadDemandePort;
+    private final LockDemandePort lockDemandePort;
     private final SaveDemandePort saveDemandePort;
     private final NotificationPort notificationPort;
+    private final EffacerPositionSuiviPort effacerPositionSuiviPort;
 
-    public UpdateDemandeStatutService(LoadDemandePort loadDemandePort,
+    public UpdateDemandeStatutService(LockDemandePort lockDemandePort,
                                       SaveDemandePort saveDemandePort,
-                                      NotificationPort notificationPort) {
-        this.loadDemandePort = loadDemandePort;
+                                      NotificationPort notificationPort,
+                                      EffacerPositionSuiviPort effacerPositionSuiviPort) {
+        this.lockDemandePort = lockDemandePort;
         this.saveDemandePort = saveDemandePort;
         this.notificationPort = notificationPort;
+        this.effacerPositionSuiviPort = effacerPositionSuiviPort;
     }
 
     @Override
     public Demande execute(Command command) {
-        Demande existante = loadDemandePort.findById(command.demandeId())
+        Demande existante = lockDemandePort.chargerEtVerrouiller(command.demandeId())
             .orElseThrow(() -> new IllegalArgumentException("Demande introuvable"));
 
         Demande modifiee = existante.changerStatut(command.userId(), command.nouveauStatut());
         Demande saved = saveDemandePort.save(modifiee);
+        if (!PositionSuivi.suiviActif(modifiee.getStatut())) {
+            // Fin de l'intervention (ou demande qui n'y arrivera jamais) : la position n'a plus d'usage, elle part tout de suite.
+            effacerPositionSuiviPort.effacer(existante.getId());
+        }
 
         // changerStatut a garanti que l'appelant participe à la demande.
         ParticipantDemande acteur = existante.participant(command.userId()).orElseThrow();

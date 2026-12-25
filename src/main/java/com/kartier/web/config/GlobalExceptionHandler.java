@@ -6,17 +6,21 @@ import com.kartier.domain.exception.AccesRefuseException;
 import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.exception.ConflitEvaluationException;
 import com.kartier.domain.exception.ConflitKycException;
+import com.kartier.domain.exception.ConflitSuiviException;
+import com.kartier.domain.exception.CoordonneesInvalidesException;
 import com.kartier.domain.exception.DecisionKycInvalideException;
 import com.kartier.domain.exception.DevisInvalideException;
 import com.kartier.domain.exception.DocumentKycInvalideException;
 import com.kartier.domain.exception.DocumentKycTropVolumineuxException;
 import com.kartier.domain.exception.EvaluationInvalideException;
 import com.kartier.domain.exception.InvalidCredentialsException;
+import com.kartier.domain.exception.PublicationTropFrequenteException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
 import com.kartier.domain.exception.UserAlreadyExistsException;
 import com.kartier.web.dto.response.ErrorResponse;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -105,6 +109,32 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleEvaluationInvalide(EvaluationInvalideException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /** Demande hors intervention : le prestataire n'y publie pas de position (#11). */
+    @ExceptionHandler(ConflitSuiviException.class)
+    public ResponseEntity<ErrorResponse> handleConflitSuivi(ConflitSuiviException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ErrorResponse.of(409, ex.getMessage()));
+    }
+
+    /** Coordonnées GPS hors bornes ou non finies (#11). */
+    @ExceptionHandler(CoordonneesInvalidesException.class)
+    public ResponseEntity<ErrorResponse> handleCoordonneesInvalides(CoordonneesInvalidesException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /**
+     * Positions d'une même demande trop rapprochées (#11) : 429, avec l'attente restante en secondes entières
+     * arrondies au-dessus dans {@code Retry-After} (au moins 1).
+     */
+    @ExceptionHandler(PublicationTropFrequenteException.class)
+    public ResponseEntity<ErrorResponse> handlePublicationTropFrequente(PublicationTropFrequenteException ex) {
+        long secondes = Math.max(1, (ex.getAttente().toNanos() + 999_999_999L) / 1_000_000_000L);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, String.valueOf(secondes))
+            .body(ErrorResponse.of(429, ex.getMessage()));
     }
 
     @ExceptionHandler(RoleInscriptionInterditException.class)

@@ -51,6 +51,12 @@ kartier:
     # Origines navigateur autorisées sur /ws, séparées par des virgules. « * » est refusé au démarrage (#22).
     # Les clients natifs (mobile) n'envoient pas d'en-tête Origin et ne sont pas concernés.
     origines-autorisees: ${KARTIER_WS_ORIGINES:http://localhost:4200,http://localhost:3000}
+  suivi:
+    purge:
+      # #11 : purge des positions GPS expirées (4 h après réception). Les lectures les ignorent déjà : ces durées
+      # (ISO-8601) ne règlent que le temps pendant lequel une position expirée reste en base. Voir docs/configuration.md.
+      intervalle: ${KARTIER_SUIVI_PURGE_INTERVALLE:PT5M}
+      delai-initial: ${KARTIER_SUIVI_PURGE_DELAI_INITIAL:PT5M}
   kyc:
     # Pièces d'identité (#8), voir docs/configuration.md. Aucune valeur par défaut : sans ces deux variables,
     # l'application refuse de démarrer (StockageDocumentFichierLocal).

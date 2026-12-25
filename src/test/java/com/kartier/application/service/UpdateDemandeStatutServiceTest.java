@@ -1,6 +1,7 @@
 package com.kartier.application.service;
 
 import com.kartier.application.fake.InMemoryDemandeStore;
+import com.kartier.application.fake.InMemoryPositionSuiviStore;
 import com.kartier.application.fake.RecordingNotificationPort;
 import com.kartier.application.port.in.UpdateDemandeStatutUseCase.Command;
 import com.kartier.domain.exception.AccesDemandeRefuseException;
@@ -8,7 +9,9 @@ import com.kartier.domain.exception.TransitionStatutInvalideException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Notification;
+import com.kartier.domain.model.PositionSuivi;
 import com.kartier.domain.model.StatutDemande;
+import com.kartier.domain.vo.GeoLocation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,13 +38,15 @@ class UpdateDemandeStatutServiceTest {
 
     private InMemoryDemandeStore demandes;
     private RecordingNotificationPort notifications;
+    private InMemoryPositionSuiviStore positions;
     private UpdateDemandeStatutService service;
 
     @BeforeEach
     void setUp() {
         demandes = new InMemoryDemandeStore();
         notifications = new RecordingNotificationPort();
-        service = new UpdateDemandeStatutService(demandes, demandes, notifications);
+        positions = new InMemoryPositionSuiviStore();
+        service = new UpdateDemandeStatutService(demandes, demandes, notifications, positions);
     }
 
     @ParameterizedTest(name = "prestataire : {0} → {1} ⇒ « {2} » au client")
@@ -160,6 +165,67 @@ class UpdateDemandeStatutServiceTest {
         assertThatThrownBy(() -> service.execute(new Command(DEMANDE, PRESTATAIRE, StatutDemande.TERMINEE)))
             .isInstanceOf(IllegalStateException.class);
         assertThat(notifications.envoyees()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} → {1} par {2}")
+    @CsvSource({
+        "EN_COURS, TERMINEE, PRESTATAIRE",
+        "OUVERTE,  ANNULEE,  PRESTATAIRE",
+        "OUVERTE,  ANNULEE,  CLIENT",
+    })
+    @DisplayName("fin du suivi (#11) : la position du prestataire est effacée dès que la demande quitte l'intervention")
+    void finDuSuiviEffaceLaPosition(StatutDemande depart, StatutDemande cible, String acteur) {
+        demandes.existe(demande(depart, CLIENT, PRESTATAIRE));
+        positions.existe(positionRecente());
+
+        service.execute(new Command(DEMANDE, "CLIENT".equals(acteur) ? CLIENT : PRESTATAIRE, cible));
+
+        assertThat(positions.effacements()).containsExactly(DEMANDE);
+        assertThat(positions.findByDemandeId(DEMANDE)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("la demande est chargée en la verrouillant : une publication de position concurrente attend la clôture (#11)")
+    void demandeVerrouillee() {
+        demandes.existe(demande(StatutDemande.EN_COURS, CLIENT, PRESTATAIRE));
+
+        service.execute(new Command(DEMANDE, PRESTATAIRE, StatutDemande.TERMINEE));
+
+        assertThat(demandes.verrouillees()).containsExactly(DEMANDE);
+    }
+
+    @Test
+    @DisplayName("acceptation (OUVERTE → EN_COURS) : le suivi commence, rien n'est effacé")
+    void acceptationNEffaceRien() {
+        demandes.existe(demande(StatutDemande.OUVERTE, CLIENT, PRESTATAIRE));
+        positions.existe(positionRecente());
+
+        service.execute(new Command(DEMANDE, PRESTATAIRE, StatutDemande.EN_COURS));
+
+        assertThat(positions.effacements()).isEmpty();
+        assertThat(positions.findByDemandeId(DEMANDE)).isPresent();
+    }
+
+    @Test
+    @DisplayName("changement de statut refusé ou en échec : la position n'est pas effacée")
+    void refusNEffaceRien() {
+        demandes.existe(demande(StatutDemande.EN_COURS, CLIENT, PRESTATAIRE));
+        positions.existe(positionRecente());
+
+        assertThatThrownBy(() -> service.execute(new Command(DEMANDE, INTRUS, StatutDemande.TERMINEE)))
+            .isInstanceOf(AccesDemandeRefuseException.class);
+        assertThatThrownBy(() -> service.execute(new Command(DEMANDE, CLIENT, StatutDemande.TERMINEE)))
+            .isInstanceOf(AccesDemandeRefuseException.class);
+        demandes.echouerAuProchainSave(new IllegalStateException("base indisponible"));
+        assertThatThrownBy(() -> service.execute(new Command(DEMANDE, PRESTATAIRE, StatutDemande.TERMINEE)))
+            .isInstanceOf(IllegalStateException.class);
+
+        assertThat(positions.effacements()).isEmpty();
+        assertThat(positions.findByDemandeId(DEMANDE)).isPresent();
+    }
+
+    private static PositionSuivi positionRecente() {
+        return new PositionSuivi(DEMANDE, new GeoLocation(5.3364, -4.0267), LocalDateTime.of(2026, 3, 2, 11, 30));
     }
 
     private static Demande demande(StatutDemande statut, UUID clientId, UUID prestataireId) {
