@@ -184,7 +184,7 @@ class SuiviPositionWebSocketIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("un tiers et le prestataire ne peuvent pas s'abonner au suivi : ERROR et session fermée")
+    @DisplayName("un tiers et le prestataire ne peuvent pas s'abonner au suivi : session fermée par le serveur, aucun abonnement enregistré")
     void abonnementsRefuses() throws Exception {
         abonner(connecter(client.jeton()), topic);
         attendreAbonnes(topic, 1);
@@ -194,7 +194,7 @@ class SuiviPositionWebSocketIT extends AvecPostgresReel {
             StompSession session = connecter(refuse.jeton(), connexion);
             abonner(session, topic);
 
-            assertThat(connexion.erreurs.poll(10, SECONDS)).as("trame ERROR pour %s", refuse).isNotNull();
+            assertThat(connexion.refus.poll(10, SECONDS)).as("refus (ERROR ou fermeture) pour %s", refuse).isNotNull();
             attendreDeconnexion(session);
         }
 
@@ -218,7 +218,7 @@ class SuiviPositionWebSocketIT extends AvecPostgresReel {
             assertThatThrownBy(() -> futur.get(10, SECONDS)).as("poignée de main %s, CONNECT %s", jetons[0], jetons[1])
                 .isInstanceOf(ExecutionException.class);
             if (jetons[0] != null && !"jeton-invalide".equals(jetons[0])) {
-                assertThat(connexion.erreurs.poll(10, SECONDS)).as("trame ERROR au CONNECT %s", jetons[1]).isNotNull();
+                assertThat(connexion.refus.poll(10, SECONDS)).as("refus (ERROR ou fermeture) au CONNECT %s", jetons[1]).isNotNull();
             }
         }
         assertThat(abonnes(topic)).isZero();
@@ -237,7 +237,7 @@ class SuiviPositionWebSocketIT extends AvecPostgresReel {
             StompSession session = connecter(client.jeton(), connexion);
             abonner(session, destination);
 
-            assertThat(connexion.erreurs.poll(10, SECONDS)).as("trame ERROR pour %s", destination).isNotNull();
+            assertThat(connexion.refus.poll(10, SECONDS)).as("refus (ERROR ou fermeture) pour %s", destination).isNotNull();
             attendreDeconnexion(session);
         }
         assertThat(abonnes(topic)).isZero();
@@ -253,7 +253,8 @@ class SuiviPositionWebSocketIT extends AvecPostgresReel {
         StompSession emetteur = connecter(client.jeton(), connexion);
         String faussePosition = "{\"demandeId\":\"" + demande + "\",\"latitude\":0,\"longitude\":0}";
         emetteur.send(topic, faussePosition.getBytes(StandardCharsets.UTF_8));
-        assertThat(connexion.erreurs.poll(10, SECONDS)).as("trame ERROR pour le SEND").isNotNull();
+        assertThat(connexion.refus.poll(10, SECONDS)).as("refus (ERROR ou fermeture) du SEND").isNotNull();
+        attendreDeconnexion(emetteur);
 
         assertThat(publier(prestataire, demande, 5.3364, -4.0267).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode premier = json.readTree(attendreMessage(recues));
@@ -331,10 +332,15 @@ class SuiviPositionWebSocketIT extends AvecPostgresReel {
         assertThat(abonnes(destination)).as("abonnés enregistrés par le broker").isEqualTo(nombre);
     }
 
-    /** Reçoit les trames ERROR et les erreurs de transport d'une connexion. */
+    /**
+     * Enregistre les refus du serveur sur une connexion : trame ERROR, ou fermeture de la connexion. Spring envoie ERROR
+     * puis ferme aussitôt la session ; en CI, une session a été fermée sans que la trame ERROR n'arrive (envoi probablement
+     * resté en tampon dans la session décorée au moment de la fermeture). Ce qui est garanti, et vérifié à côté
+     * ({@code attendreDeconnexion}, registre du broker), c'est la fermeture et l'absence d'abonnement.
+     */
     private static final class Connexion extends StompSessionHandlerAdapter {
 
-        private final BlockingQueue<String> erreurs = new LinkedBlockingQueue<>();
+        private final BlockingQueue<String> refus = new LinkedBlockingQueue<>();
 
         @Override
         public Type getPayloadType(StompHeaders headers) {
@@ -343,13 +349,18 @@ class SuiviPositionWebSocketIT extends AvecPostgresReel {
 
         @Override
         public void handleFrame(StompHeaders headers, Object payload) {
-            erreurs.add(String.valueOf(headers.getFirst("message")));
+            refus.add("ERROR : " + headers.getFirst("message"));
         }
 
         @Override
         public void handleException(StompSession session, StompCommand command, StompHeaders headers, byte[] payload,
                                     Throwable exception) {
-            erreurs.add("exception : " + exception.getMessage());
+            refus.add("exception : " + exception.getMessage());
+        }
+
+        @Override
+        public void handleTransportError(StompSession session, Throwable exception) {
+            refus.add("connexion fermée : " + exception.getClass().getSimpleName());
         }
     }
 
