@@ -25,6 +25,16 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+  servlet:
+    multipart:
+      # #8 : une pièce d'identité fait au plus 5 Mo, comme DocumentKyc.TAILLE_MAX_OCTETS (LimitesMultipartTest).
+      max-file-size: 5MB
+      # La pièce et l'enveloppe multipart.
+      max-request-size: 6MB
+      # Seuil au moins égal à la requête maximale : la pièce reste en mémoire et n'est jamais écrite en clair dans
+      # le répertoire temporaire du conteneur.
+      file-size-threshold: 6MB
+
 server:
   port: 8080
 
@@ -41,6 +51,11 @@ kartier:
     # Origines navigateur autorisées sur /ws, séparées par des virgules. « * » est refusé au démarrage (#22).
     # Les clients natifs (mobile) n'envoient pas d'en-tête Origin et ne sont pas concernés.
     origines-autorisees: ${KARTIER_WS_ORIGINES:http://localhost:4200,http://localhost:3000}
+  kyc:
+    # Pièces d'identité (#8), voir docs/configuration.md. Aucune valeur par défaut : sans ces deux variables,
+    # l'application refuse de démarrer (StockageDocumentFichierLocal).
+    repertoire: ${KARTIER_KYC_REPERTOIRE:}
+    cle-chiffrement: ${KARTIER_KYC_CLE_CHIFFREMENT:}
 
 logging:
   level:

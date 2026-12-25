@@ -12,14 +12,36 @@ Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune 
 | `DB_USERNAME` | non | Défaut : `postgres` |
 | `KARTIER_WS_ORIGINES` | en production | Origines navigateur autorisées sur `/ws`, séparées par des virgules. `*` et une liste vide refusent le démarrage (#22). Défaut : origines de développement. |
 | `KARTIER_ADMIN_EMAIL`, `KARTIER_ADMIN_MOT_DE_PASSE` | non, les deux ensemble | Amorçage de l'administrateur (ci-dessous). Une seule des deux, ou un mot de passe de moins de 12 caractères, refuse le démarrage. |
+| `KARTIER_KYC_REPERTOIRE` | **oui** | Chemin **absolu** du répertoire des pièces d'identité (#8), hors de tout dossier servi par un serveur web. Créé au démarrage s'il manque. Absent, relatif, non inscriptible ou désignant un fichier : l'application **refuse de démarrer**. Voir [Pièces d'identité](#pièces-didentité-kyc-8). |
+| `KARTIER_KYC_CLE_CHIFFREMENT` | **oui** | Clé AES-256 de chiffrement des pièces d'identité, encodée en base64 (exactement 32 octets). Générer avec `openssl rand -base64 32`. Absente ou invalide : l'application **refuse de démarrer**. **La perdre rend toutes les pièces stockées illisibles.** |
 
 Exemple en local (PowerShell) :
 
 ```powershell
 $env:JWT_SECRET = "<sortie de openssl rand -base64 48>"
 $env:DB_PASSWORD = "<mot de passe de votre base locale>"
+$env:KARTIER_KYC_REPERTOIRE = "C:\kartier-donnees\kyc"
+$env:KARTIER_KYC_CLE_CHIFFREMENT = "<sortie de openssl rand -base64 32>"
 mvn spring-boot:run
 ```
+
+Les tests n'ont besoin d'aucune de ces deux variables KYC : `ConfigurationKycDeTest` (code de test, absent du jar) fournit un répertoire temporaire et une clé tirée au hasard.
+
+## Pièces d'identité (KYC, #8)
+
+Les prestataires envoient leur CNI par `POST /api/v1/prestataires/kyc/submit` (multipart, partie `document` : JPEG, PNG ou PDF, 5 Mo au plus). Le format est déterminé par les octets du fichier, jamais par son nom ni par le `Content-Type` annoncé.
+
+| Sujet | Règle |
+|---|---|
+| Emplacement | `KARTIER_KYC_REPERTOIRE`. L'application ne sert aucun fichier du disque ; un serveur frontal (nginx, Dokploy…) ne doit pas non plus exposer ce répertoire. En conteneur, le monter comme volume persistant, sinon les pièces disparaissent au redéploiement. |
+| Noms | Un fichier par pièce, nommé par un UUID aléatoire, sans extension. Le nom d'origine n'est jamais utilisé. La base ne garde que cette clé (`kyc_dossiers.cle_document`), jamais une URL. |
+| Chiffrement | AES-256-GCM, IV aléatoire par fichier, clé de stockage liée au chiffré : un fichier altéré, ou recopié sous le nom d'un autre, est refusé à la lecture. |
+| Droits | Sur Linux : répertoire `rwx------` s'il est créé par l'application, fichiers `rw-------`. Un répertoire existant plus ouvert déclenche un avertissement au démarrage. |
+| Lecture | Uniquement `GET /api/v1/admin/users/{id}/kyc-document` (rôle ADMIN), en pièce jointe, jamais mis en cache. Chaque lecture et chaque décision écrivent une ligne sur le journal `com.kartier.audit.kyc` (identifiants seulement). |
+| Resoumission | Après un refus, la nouvelle pièce remplace l'ancienne, dont le fichier est effacé après validation de la transaction. |
+| Sauvegarde | Sauvegarder le répertoire **et** la clé, **séparément** : la clé dans le gestionnaire de secrets, jamais à côté des fichiers. |
+
+Limites connues : pas de rotation de clé (l'octet de version du format la prévoit) ; un arrêt brutal entre l'écriture du fichier et la validation de la transaction peut laisser un fichier orphelin (chiffré, référencé par aucun dossier) ; aucune durée de conservation n'est encore appliquée aux pièces refusées ou validées.
 
 ## Administrateur
 
