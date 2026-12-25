@@ -5,7 +5,11 @@ import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.kartier.domain.exception.AccesRefuseException;
 import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.exception.ConflitEvaluationException;
+import com.kartier.domain.exception.ConflitKycException;
+import com.kartier.domain.exception.DecisionKycInvalideException;
 import com.kartier.domain.exception.DevisInvalideException;
+import com.kartier.domain.exception.DocumentKycInvalideException;
+import com.kartier.domain.exception.DocumentKycTropVolumineuxException;
 import com.kartier.domain.exception.EvaluationInvalideException;
 import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
@@ -16,10 +20,16 @@ import com.kartier.web.dto.response.ErrorResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -101,6 +111,92 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleRoleInscriptionInterdit(RoleInscriptionInterditException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /** État du dossier KYC incompatible (examen en cours, déjà validé, déjà décidé) ou modification concurrente (#8). */
+    @ExceptionHandler(ConflitKycException.class)
+    public ResponseEntity<ErrorResponse> handleConflitKyc(ConflitKycException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ErrorResponse.of(409, ex.getMessage()));
+    }
+
+    /** Pièce d'identité vide ou d'un format non accepté (#8). */
+    @ExceptionHandler(DocumentKycInvalideException.class)
+    public ResponseEntity<ErrorResponse> handleDocumentKycInvalide(DocumentKycInvalideException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /** Décision d'un administrateur refusée par le domaine : refus sans motif, motif sur une validation (#8). */
+    @ExceptionHandler(DecisionKycInvalideException.class)
+    public ResponseEntity<ErrorResponse> handleDecisionKycInvalide(DecisionKycInvalideException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /** Pièce d'identité au-delà de la taille maximale, selon le domaine (#8). */
+    @ExceptionHandler(DocumentKycTropVolumineuxException.class)
+    public ResponseEntity<ErrorResponse> handleDocumentKycTropVolumineux(DocumentKycTropVolumineuxException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+            .body(ErrorResponse.of(413, ex.getMessage()));
+    }
+
+    /**
+     * Requête au-delà de {@code spring.servlet.multipart.max-file-size} ou {@code max-request-size}, refusée par le
+     * conteneur avant d'atteindre un contrôleur (#8). Même message que la limite du domaine, qui a la même valeur.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+            .body(ErrorResponse.of(413, new DocumentKycTropVolumineuxException().getMessage()));
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ErrorResponse> handleMissingPart(MissingServletRequestPartException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, "Partie « " + ex.getRequestPartName() + " » manquante dans le formulaire multipart"));
+    }
+
+    /** Corps multipart illisible (frontière absente, flux tronqué) : erreur du client. */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ErrorResponse> handleMultipart(MultipartException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, "Formulaire multipart illisible"));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        String acceptes = ex.getSupportedMediaTypes().stream()
+            .map(Object::toString)
+            .collect(Collectors.joining(", "));
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+            .body(ErrorResponse.of(415, "Type de contenu non pris en charge" + (acceptes.isEmpty() ? "" : " : attendu " + acceptes)));
+    }
+
+    /**
+     * Paramètre de chemin ou de requête d'un type invalide (identifiant qui n'est pas un UUID, statut inconnu).
+     * Pour un enum, le message liste les valeurs acceptées ; la valeur reçue n'est jamais renvoyée.
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        String message = "Valeur invalide pour « " + ex.getName() + " »";
+        Class<?> type = ex.getRequiredType();
+        if (type != null && type.isEnum()) {
+            message += " : valeurs acceptées " + Arrays.stream(type.getEnumConstants())
+                .map(Object::toString)
+                .collect(Collectors.joining(", "));
+        }
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ErrorResponse.of(400, message));
+    }
+
+    /**
+     * Refus de {@code @PreAuthorize} (rôle insuffisant) : 403. Sans ce gestionnaire, le gestionnaire générique
+     * ci-dessous le transformait en 500 (constaté sur les endpoints d'administration, #8 ; voir aussi #28).
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .body(ErrorResponse.of(403, "Accès refusé"));
     }
 
     /**
