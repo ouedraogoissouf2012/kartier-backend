@@ -16,4 +16,22 @@ public interface EvaluationJpaRepository extends JpaRepository<EvaluationEntity,
     Double findNoteMoyenne(@Param("id") UUID evalueId);
 
     long countByEvalueId(UUID evalueId);
+
+    /**
+     * Nombre d'évaluations reçues et somme de leurs notes, en une requête (Trust Score, #6). Un agrégat sans
+     * GROUP BY renvoie toujours une ligne : 0 et 0 (grâce au COALESCE) pour qui n'a reçu aucune évaluation.
+     */
+    @Query("""
+        SELECT COUNT(e) AS nombre, COALESCE(SUM(e.note), 0) AS sommeNotes
+        FROM EvaluationEntity e
+        WHERE e.evalueId = :evalueId
+        """)
+    CumulNotes cumulerNotesRecues(@Param("evalueId") UUID evalueId);
+
+    /** Projection de {@link #cumulerNotesRecues}. */
+    interface CumulNotes {
+        long getNombre();
+
+        long getSommeNotes();
+    }
 }

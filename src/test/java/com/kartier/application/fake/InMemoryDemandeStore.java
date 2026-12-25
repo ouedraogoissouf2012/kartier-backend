@@ -1,8 +1,11 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.port.out.LoadBilanDemandesPort;
 import com.kartier.application.port.out.LoadDemandePort;
 import com.kartier.application.port.out.SaveDemandePort;
 import com.kartier.domain.model.Demande;
+import com.kartier.domain.model.StatutDemande;
+import com.kartier.domain.model.trustscore.BilanDemandes;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -13,10 +16,11 @@ import java.util.UUID;
 
 /**
  * Implémentation en mémoire des ports de persistance des demandes (substitut LSP
- * de {@code DemandePersistenceAdapter}). Comme l'adapter réel, {@link #save}
- * attribue un identifiant aux demandes qui n'en ont pas.
+ * de {@code DemandePersistenceAdapter} et {@code BilanDemandesPersistenceAdapter}). Comme l'adapter réel,
+ * {@link #save} attribue un identifiant aux demandes qui n'en ont pas ; le bilan compte les demandes
+ * actuelles du prestataire, enregistrées ou non par {@link #save}.
  */
-public class InMemoryDemandeStore implements LoadDemandePort, SaveDemandePort {
+public class InMemoryDemandeStore implements LoadDemandePort, SaveDemandePort, LoadBilanDemandesPort {
 
     private final Map<UUID, Demande> demandes = new LinkedHashMap<>();
     private final List<Demande> sauvegardes = new ArrayList<>();
@@ -48,6 +52,16 @@ public class InMemoryDemandeStore implements LoadDemandePort, SaveDemandePort {
     @Override
     public List<Demande> findByPrestataireId(UUID prestataireId) {
         return demandes.values().stream().filter(d -> prestataireId.equals(d.getPrestataireId())).toList();
+    }
+
+    @Override
+    public BilanDemandes loadPourPrestataire(UUID prestataireId) {
+        List<Demande> siennes = findByPrestataireId(prestataireId);
+        return new BilanDemandes(compter(siennes, StatutDemande.TERMINEE), compter(siennes, StatutDemande.ANNULEE));
+    }
+
+    private static long compter(List<Demande> demandes, StatutDemande statut) {
+        return demandes.stream().filter(d -> d.getStatut() == statut).count();
     }
 
     /** Ajoute une demande existante sans passer par {@link #save} (arrange des tests). */

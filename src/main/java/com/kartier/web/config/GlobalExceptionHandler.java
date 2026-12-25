@@ -6,6 +6,7 @@ import com.kartier.domain.exception.AccesRefuseException;
 import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.exception.DevisInvalideException;
 import com.kartier.domain.exception.InvalidCredentialsException;
+import com.kartier.domain.exception.RessourceIntrouvableException;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
 import com.kartier.domain.exception.UserAlreadyExistsException;
@@ -51,6 +52,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleAccesRefuse(AccesRefuseException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
             .body(ErrorResponse.of(403, ex.getMessage()));
+    }
+
+    /** Toute ressource absente signalée par le domaine (prestataire du Trust Score #6…) : 404. */
+    @ExceptionHandler(RessourceIntrouvableException.class)
+    public ResponseEntity<ErrorResponse> handleRessourceIntrouvable(RessourceIntrouvableException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+            .body(ErrorResponse.of(404, ex.getMessage()));
     }
 
     @ExceptionHandler(TransitionStatutInvalideException.class)
