@@ -2,6 +2,7 @@ package com.kartier.application.fake;
 
 import com.kartier.application.port.out.LoadBilanDemandesPort;
 import com.kartier.application.port.out.LoadDemandePort;
+import com.kartier.application.port.out.LockDemandePort;
 import com.kartier.application.port.out.SaveDemandePort;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.StatutDemande;
@@ -18,12 +19,14 @@ import java.util.UUID;
  * Implémentation en mémoire des ports de persistance des demandes (substitut LSP
  * de {@code DemandePersistenceAdapter} et {@code BilanDemandesPersistenceAdapter}). Comme l'adapter réel,
  * {@link #save} attribue un identifiant aux demandes qui n'en ont pas ; le bilan compte les demandes
- * actuelles du prestataire, enregistrées ou non par {@link #save}.
+ * actuelles du prestataire, enregistrées ou non par {@link #save}. Un seul fil d'exécution : le verrou de
+ * {@link #chargerEtVerrouiller} n'a rien à sérialiser, il est seulement enregistré pour être vérifié.
  */
-public class InMemoryDemandeStore implements LoadDemandePort, SaveDemandePort, LoadBilanDemandesPort {
+public class InMemoryDemandeStore implements LoadDemandePort, LockDemandePort, SaveDemandePort, LoadBilanDemandesPort {
 
     private final Map<UUID, Demande> demandes = new LinkedHashMap<>();
     private final List<Demande> sauvegardes = new ArrayList<>();
+    private final List<UUID> verrouillees = new ArrayList<>();
     private RuntimeException echecAuProchainSave;
 
     @Override
@@ -42,6 +45,12 @@ public class InMemoryDemandeStore implements LoadDemandePort, SaveDemandePort, L
     @Override
     public Optional<Demande> findById(UUID id) {
         return Optional.ofNullable(demandes.get(id));
+    }
+
+    @Override
+    public Optional<Demande> chargerEtVerrouiller(UUID id) {
+        verrouillees.add(id);
+        return findById(id);
     }
 
     @Override
@@ -72,6 +81,11 @@ public class InMemoryDemandeStore implements LoadDemandePort, SaveDemandePort, L
     /** Fait échouer le prochain appel à {@link #save} avec l'exception donnée. */
     public void echouerAuProchainSave(RuntimeException echec) {
         this.echecAuProchainSave = echec;
+    }
+
+    /** Identifiants reçus par {@link #chargerEtVerrouiller}, dans l'ordre d'appel. */
+    public List<UUID> verrouillees() {
+        return List.copyOf(verrouillees);
     }
 
     /** Demandes telles que reçues par {@link #save}, dans l'ordre d'appel. */
