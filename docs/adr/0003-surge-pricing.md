@@ -24,6 +24,8 @@ La zone d'un quartier est le cercle de centre (`latitude`, `longitude`) et de ra
 
 Écartés : le quartier le plus proche sans limite de distance (une demande à 50 km serait comptée), et toute zone qui la contient (une demande compterait deux fois dans les chevauchements).
 
+Depuis #15, la règle est écrite une seule fois, dans la fonction SQL `quartier_de_rattachement` (V22), que la requête du surge et celle de la heatmap des demandes appellent toutes deux : la carte et le surge ne peuvent pas diverger (ADR 0004).
+
 Limites : des cercles n'épousent pas les limites réelles des quartiers ; une demande hors de toute zone, ou sans coordonnées, ne compte nulle part, si bien que la couverture dépend du référentiel des quartiers et de leurs rayons ; l'offre est rattachée par le quartier **déclaré** du prestataire, la demande par la **géométrie**.
 
 ## Paliers et plafond

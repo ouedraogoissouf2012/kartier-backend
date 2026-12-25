@@ -66,6 +66,11 @@ kartier:
     # Messages vocaux (#12), voir docs/configuration.md. Facultatif : par défaut, le sous-répertoire
     # « messages-vocaux » de KARTIER_KYC_REPERTOIRE ; la clé est dérivée de KARTIER_KYC_CLE_CHIFFREMENT.
     repertoire: ${KARTIER_AUDIO_REPERTOIRE:}
+  analytics:
+    heatmap:
+      # #15 : durée pendant laquelle un calcul de la heatmap est servi par le cache en mémoire (ISO-8601, de PT1S à
+      # PT24H, une heure par défaut). Voir docs/configuration.md.
+      duree-cache: ${KARTIER_HEATMAP_DUREE_CACHE:PT1H}
 
 logging:
   level:

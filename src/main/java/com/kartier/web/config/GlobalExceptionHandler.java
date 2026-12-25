@@ -18,6 +18,7 @@ import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.exception.LitigeInvalideException;
 import com.kartier.domain.exception.MessageVocalInvalideException;
 import com.kartier.domain.exception.MessageVocalTropVolumineuxException;
+import com.kartier.domain.exception.PeriodeHeatmapInvalideException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
 import com.kartier.domain.exception.RayonRechercheInvalideException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
@@ -127,6 +128,13 @@ public class GlobalExceptionHandler {
     /** Coordonnées GPS hors bornes ou non finies (#11). */
     @ExceptionHandler(CoordonneesInvalidesException.class)
     public ResponseEntity<ErrorResponse> handleCoordonneesInvalides(CoordonneesInvalidesException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /** Période de la heatmap hors de 7j, 30j, 90j (#15) : le message liste les valeurs acceptées, jamais la valeur reçue. */
+    @ExceptionHandler(PeriodeHeatmapInvalideException.class)
+    public ResponseEntity<ErrorResponse> handlePeriodeHeatmapInvalide(PeriodeHeatmapInvalideException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ErrorResponse.of(400, ex.getMessage()));
     }

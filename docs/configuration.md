@@ -16,6 +16,7 @@ Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune 
 | `KARTIER_KYC_CLE_CHIFFREMENT` | **oui** | Clé maîtresse AES-256 des fichiers privés, encodée en base64 (exactement 32 octets). Générer avec `openssl rand -base64 32`. Elle chiffre les pièces d'identité ; la clé des messages vocaux en est dérivée (#12). Absente ou invalide : l'application **refuse de démarrer**. **La perdre rend toutes les pièces et tous les messages vocaux stockés illisibles.** |
 | `KARTIER_AUDIO_REPERTOIRE` | non | Chemin **absolu** du répertoire des messages vocaux (#12). Défaut : le sous-répertoire `messages-vocaux` de `KARTIER_KYC_REPERTOIRE`, donc sur le même volume persistant, sans rien configurer de plus. Relatif : l'application **refuse de démarrer**. Voir [Messages vocaux](#messages-vocaux-12). |
 | `KARTIER_SUIVI_PURGE_INTERVALLE`, `KARTIER_SUIVI_PURGE_DELAI_INITIAL` | non | Durées ISO-8601 (défaut `PT5M` chacune) de la purge des positions GPS expirées (#11) : intervalle entre deux purges, et délai avant la première. Voir [Suivi GPS](#suivi-gps-du-prestataire-11). |
+| `KARTIER_HEATMAP_DUREE_CACHE` | non | Durée ISO-8601 pendant laquelle un calcul de la heatmap des demandes est servi par le cache en mémoire (#15). Défaut `PT1H` ; de `PT1S` à `PT24H`, sinon l'application **refuse de démarrer**. Voir [Heatmap des demandes](#heatmap-des-demandes-15). |
 
 Exemple en local (PowerShell) :
 
@@ -83,6 +84,17 @@ SELECT count(*) AS positions, min(recue_le) AS plus_ancienne FROM positions_suiv
 ```
 
 `plus_ancienne` ne doit jamais dépasser 4 h et quelques minutes. Comme pour V14, la base et l'application doivent partager le même fuseau horaire (`TIMESTAMP` sans fuseau).
+
+## Heatmap des demandes (#15)
+
+`GET /api/v1/admin/analytics/heatmap?periode=7j|30j|90j` (administrateurs actifs) : par quartier, demandes de la période, catégorie dominante et taux de satisfaction. Définitions et décisions : [`adr/0004-heatmap-demandes.md`](adr/0004-heatmap-demandes.md).
+
+| Sujet | Règle |
+|---|---|
+| Cache | En mémoire, une entrée par période, servie `KARTIER_HEATMAP_DUREE_CACHE` (une heure par défaut) ; la réponse donne `calculeLe` et `valableJusqua`. Chaque instance a son propre cache. |
+| Journal | Chaque calcul écrit une ligne `Heatmap <période> calculée en <n> ms` (logger `com.kartier.infrastructure.cache.CacheHeatmapMemoire`) : une lecture servie par le cache n'en écrit pas. |
+| Coût | Un calcul : deux requêtes (l'administrateur, l'agrégation) ; une lecture servie : une (l'administrateur). |
+| Données | Agrégats seulement : aucun identifiant d'utilisateur, aucune coordonnée de demande. |
 
 ## Administrateur
 

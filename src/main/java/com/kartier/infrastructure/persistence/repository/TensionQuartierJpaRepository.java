@@ -13,11 +13,12 @@ import java.util.UUID;
  * Offre et demande d'un quartier pour le surge pricing (#14), en une requête : aucune ligne si le quartier n'existe
  * pas, sinon son nom, sa ville et les deux comptes (règles de {@code TensionQuartier}).
  *
- * <p>Distance : formule de haversine sur une sphère de rayon 6 371 km ({@code 12742 = 2 × 6371}), en kilomètres, comme
- * {@code GeoLocation#distanceKmTo}. {@code least(1, …)} garde l'argument de {@code asin} dans son domaine malgré les
- * erreurs d'arrondi (PostgreSQL refuse {@code asin(1.0000000000000002)}). La formule est écrite deux fois : distance de
- * la demande au quartier lu, puis à chaque autre quartier, pour vérifier qu'aucune autre zone contenant la demande n'a
- * un centre plus proche (à égalité : le plus petit identifiant, ordre des UUID de PostgreSQL).
+ * <p>Rattachement : la fonction {@code quartier_de_rattachement} (V22), partagée avec la heatmap des demandes (#15,
+ * {@link HeatmapJpaRepository}) pour que la carte et le surge ne divergent jamais. Distance : la fonction
+ * {@code distance_km} (V22), formule de haversine sur une sphère de rayon 6 371 km, en kilomètres. Le filtre
+ * {@code distance_km(…) <= q.rayon_km} n'est pas une seconde règle : c'est une condition nécessaire du rattachement (la
+ * fonction ne choisit qu'une zone qui contient la demande), évaluée d'abord parce qu'elle est bon marché, pour ne
+ * chercher le quartier de rattachement que des demandes proches du quartier lu.
  *
  * <p>Index : {@code idx_demandes_ouvertes_localisees_par_date} (V21) borne la lecture des demandes à la fenêtre.
  */
@@ -28,30 +29,13 @@ public interface TensionQuartierJpaRepository extends Repository<QuartierEntity,
                q.ville AS ville,
                (SELECT count(*)
                   FROM demandes d
-                  CROSS JOIN LATERAL (
-                      SELECT 12742 * asin(least(1.0, sqrt(
-                                 power(sin(radians(q.latitude - d.latitude) / 2), 2)
-                                 + cos(radians(d.latitude)) * cos(radians(q.latitude))
-                                 * power(sin(radians(q.longitude - d.longitude) / 2), 2)))) AS km
-                  ) ici
                  WHERE d.statut = 'OUVERTE'
                    AND d.created_at >= :debut
                    AND d.created_at <= :fin
                    AND d.latitude IS NOT NULL
                    AND d.longitude IS NOT NULL
-                   AND ici.km <= q.rayon_km
-                   AND NOT EXISTS (
-                       SELECT 1
-                         FROM quartiers autre
-                         CROSS JOIN LATERAL (
-                             SELECT 12742 * asin(least(1.0, sqrt(
-                                        power(sin(radians(autre.latitude - d.latitude) / 2), 2)
-                                        + cos(radians(d.latitude)) * cos(radians(autre.latitude))
-                                        * power(sin(radians(autre.longitude - d.longitude) / 2), 2)))) AS km
-                         ) la
-                        WHERE autre.id <> q.id
-                          AND la.km <= autre.rayon_km
-                          AND (la.km < ici.km OR (la.km = ici.km AND autre.id < q.id)))
+                   AND distance_km(d.latitude, d.longitude, q.latitude, q.longitude) <= q.rayon_km
+                   AND (SELECT r.quartier_id FROM quartier_de_rattachement(d.latitude, d.longitude) r) = q.id
                ) AS demandes,
                (SELECT count(*)
                   FROM users u
