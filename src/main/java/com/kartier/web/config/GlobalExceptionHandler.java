@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.kartier.domain.exception.AccesRefuseException;
 import com.kartier.domain.exception.ConflitDevisException;
+import com.kartier.domain.exception.ConflitEvaluationException;
 import com.kartier.domain.exception.ConflitKycException;
 import com.kartier.domain.exception.DecisionKycInvalideException;
 import com.kartier.domain.exception.DevisInvalideException;
 import com.kartier.domain.exception.DocumentKycInvalideException;
 import com.kartier.domain.exception.DocumentKycTropVolumineuxException;
+import com.kartier.domain.exception.EvaluationInvalideException;
 import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
@@ -87,6 +89,20 @@ public class GlobalExceptionHandler {
     /** Saisie d'un devis refusée par le domaine (#49). */
     @ExceptionHandler(DevisInvalideException.class)
     public ResponseEntity<ErrorResponse> handleDevisInvalide(DevisInvalideException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /** Demande non terminée, sans autre participant, note déjà donnée ou délai écoulé (#7, #25). */
+    @ExceptionHandler(ConflitEvaluationException.class)
+    public ResponseEntity<ErrorResponse> handleConflitEvaluation(ConflitEvaluationException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ErrorResponse.of(409, ex.getMessage()));
+    }
+
+    /** Saisie d'une évaluation refusée par le domaine (#7). */
+    @ExceptionHandler(EvaluationInvalideException.class)
+    public ResponseEntity<ErrorResponse> handleEvaluationInvalide(EvaluationInvalideException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ErrorResponse.of(400, ex.getMessage()));
     }

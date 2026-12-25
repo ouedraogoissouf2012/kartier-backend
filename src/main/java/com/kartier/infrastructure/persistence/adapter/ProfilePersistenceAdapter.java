@@ -7,11 +7,13 @@ import com.kartier.domain.model.ServiceOffert;
 import com.kartier.domain.model.User;
 import com.kartier.infrastructure.persistence.entity.EvaluationEntity;
 import com.kartier.infrastructure.persistence.entity.ServiceOffertEntity;
+import com.kartier.infrastructure.persistence.mapper.EvaluationPersistenceMapper;
 import com.kartier.infrastructure.persistence.mapper.UserPersistenceMapper;
 import com.kartier.infrastructure.persistence.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,32 +37,20 @@ public class ProfilePersistenceAdapter implements ProfilePort, UpdateUserPort {
     }
 
     @Override
-    public List<Evaluation> findEvaluationsByEvalue(UUID evalueId) {
-        return evaluationRepo.findByEvalueIdOrderByCreatedAtDesc(evalueId).stream()
+    public List<Evaluation> findEvaluationsReveleesByEvalue(UUID evalueId, LocalDateTime instant) {
+        return evaluationRepo.findReveleesRecues(evalueId, instant).stream()
             .map(this::toEvalDomain)
             .toList();
     }
 
     @Override
-    public Evaluation saveEvaluation(Evaluation evaluation) {
-        EvaluationEntity entity = EvaluationEntity.builder()
-            .evaluateurId(evaluation.getEvaluateurId())
-            .evalueId(evaluation.getEvalueId())
-            .demandeId(evaluation.getDemandeId())
-            .note((short) evaluation.getNote())
-            .commentaire(evaluation.getCommentaire())
-            .build();
-        return toEvalDomain(evaluationRepo.save(entity));
+    public Double findNoteMoyenneRevelee(UUID evalueId, LocalDateTime instant) {
+        return evaluationRepo.noteMoyenneRevelee(evalueId, instant);
     }
 
     @Override
-    public Double findNoteMoyenne(UUID evalueId) {
-        return evaluationRepo.findNoteMoyenne(evalueId);
-    }
-
-    @Override
-    public long countEvaluations(UUID evalueId) {
-        return evaluationRepo.countByEvalueId(evalueId);
+    public long countEvaluationsRevelees(UUID evalueId, LocalDateTime instant) {
+        return evaluationRepo.compterReveleesRecues(evalueId, instant);
     }
 
     @Override
@@ -96,16 +86,6 @@ public class ProfilePersistenceAdapter implements ProfilePort, UpdateUserPort {
     private Evaluation toEvalDomain(EvaluationEntity e) {
         String evaluateurNom = userRepo.findById(e.getEvaluateurId())
             .map(u -> u.getNom()).orElse("Inconnu");
-
-        return Evaluation.builder()
-            .id(e.getId())
-            .demandeId(e.getDemandeId())
-            .evaluateurId(e.getEvaluateurId())
-            .evaluateurNom(evaluateurNom)
-            .evalueId(e.getEvalueId())
-            .note(e.getNote())
-            .commentaire(e.getCommentaire())
-            .createdAt(e.getCreatedAt())
-            .build();
+        return EvaluationPersistenceMapper.versDomaine(e, evaluateurNom);
     }
 }

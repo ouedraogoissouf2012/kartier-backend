@@ -7,9 +7,12 @@ import com.kartier.infrastructure.persistence.repository.EvaluationJpaRepository
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
-/** Cumul des évaluations reçues : une requête d'agrégation, quel que soit le nombre d'évaluations. */
+/**
+ * Cumul des évaluations reçues et révélées (#7) : une requête d'agrégation, quel que soit le nombre d'évaluations.
+ */
 @Component
 @RequiredArgsConstructor
 public class StatistiquesEvaluationsPersistenceAdapter implements LoadStatistiquesEvaluationsPort {
@@ -17,8 +20,8 @@ public class StatistiquesEvaluationsPersistenceAdapter implements LoadStatistiqu
     private final EvaluationJpaRepository evaluationJpaRepository;
 
     @Override
-    public StatistiquesEvaluations loadRecuesPar(UUID evalueId) {
-        CumulNotes cumul = evaluationJpaRepository.cumulerNotesRecues(evalueId);
+    public StatistiquesEvaluations loadReveleesRecuesPar(UUID evalueId, LocalDateTime instant) {
+        CumulNotes cumul = evaluationJpaRepository.cumulerNotesRecues(evalueId, instant);
         return new StatistiquesEvaluations(cumul.getNombre(), cumul.getSommeNotes());
     }
 }

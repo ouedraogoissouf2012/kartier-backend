@@ -1,6 +1,7 @@
 package com.kartier.infrastructure.persistence.adapter;
 
 import com.kartier.application.port.out.LoadDemandePort;
+import com.kartier.application.port.out.LockDemandePort;
 import com.kartier.application.port.out.SaveDemandePort;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
@@ -18,7 +19,7 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-public class DemandePersistenceAdapter implements SaveDemandePort, LoadDemandePort {
+public class DemandePersistenceAdapter implements SaveDemandePort, LoadDemandePort, LockDemandePort {
 
     private final DemandeJpaRepository demandeRepository;
     private final UserJpaRepository userRepository;
@@ -45,6 +46,11 @@ public class DemandePersistenceAdapter implements SaveDemandePort, LoadDemandePo
     @Override
     public Optional<Demande> findById(UUID id) {
         return demandeRepository.findById(id).map(this::toDomain);
+    }
+
+    @Override
+    public Optional<Demande> chargerEtVerrouiller(UUID demandeId) {
+        return demandeRepository.findVerrouilleeById(demandeId).map(this::toDomain);
     }
 
     @Override

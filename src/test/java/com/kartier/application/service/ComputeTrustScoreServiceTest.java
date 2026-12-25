@@ -1,5 +1,6 @@
 package com.kartier.application.service;
 
+import com.kartier.application.fake.HorlogeDeTest;
 import com.kartier.application.fake.InMemoryDemandeStore;
 import com.kartier.application.fake.InMemoryProfileStore;
 import com.kartier.application.fake.InMemoryUserStore;
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static com.kartier.domain.model.trustscore.MetriqueTrustScore.COMPLETION;
@@ -36,17 +38,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Assemblage des sources du Trust Score (#6) : évaluations reçues, demandes clôturées et vérification
  * du compte, lues pour le seul prestataire demandé. Le score n'est pas stocké : il reflète toute nouvelle
- * évaluation ou demande clôturée dès la lecture suivante.
+ * évaluation révélée (#7) ou demande clôturée dès la lecture suivante.
  */
 class ComputeTrustScoreServiceTest {
 
     private static final UUID PRESTATAIRE = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001");
     private static final UUID AUTRE_PRESTATAIRE = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002");
     private static final UUID CLIENT = UUID.fromString("cccccccc-0000-0000-0000-000000000003");
+    private static final LocalDateTime MAINTENANT = LocalDateTime.of(2026, 12, 21, 8, 0);
 
     private InMemoryUserStore users;
     private InMemoryProfileStore profils;
     private InMemoryDemandeStore demandes;
+    private HorlogeDeTest horloge;
     private ComputeTrustScoreService service;
 
     @BeforeEach
@@ -54,7 +58,8 @@ class ComputeTrustScoreServiceTest {
         users = new InMemoryUserStore();
         profils = new InMemoryProfileStore();
         demandes = new InMemoryDemandeStore();
-        service = new ComputeTrustScoreService(users, profils, demandes);
+        horloge = new HorlogeDeTest(MAINTENANT);
+        service = new ComputeTrustScoreService(users, profils, demandes, horloge);
         users.existe(Utilisateurs.client(CLIENT));
     }
 
@@ -105,22 +110,44 @@ class ComputeTrustScoreServiceTest {
     }
 
     @Test
-    @DisplayName("recalculé à chaque nouvelle évaluation : une note de 1 fait baisser le score dès la lecture suivante")
+    @DisplayName("recalculé à chaque nouvelle évaluation, dès sa révélation (#7) : une note de 1 fait baisser le score à l'échéance")
     void recalculeApresNouvelleEvaluation() {
         users.existe(Utilisateurs.prestataire(PRESTATAIRE));
         for (int i = 0; i < 3; i++) {
             evaluation(PRESTATAIRE, 5);
             demande(PRESTATAIRE, StatutDemande.TERMINEE);
         }
+        UUID terminee = demande(PRESTATAIRE, StatutDemande.TERMINEE);
         assertThat(service.execute(PRESTATAIRE).score()).isEqualTo(100);
 
-        new SubmitEvaluationService(profils, users)
-            .execute(new SubmitEvaluationUseCase.Command(CLIENT, PRESTATAIRE, null, 1, "Travail bâclé"));
+        new SubmitEvaluationService(demandes, profils, profils, new RecordingNotificationPort(), horloge)
+            .execute(new SubmitEvaluationUseCase.Command(terminee, CLIENT, 1, "Travail bâclé"));
 
+        assertThat(service.execute(PRESTATAIRE).score()).as("note cachée tant qu'elle n'est pas révélée").isEqualTo(100);
+
+        // Clôture une heure avant MAINTENANT : échéance à MAINTENANT + 71 h, le prestataire n'ayant pas noté.
+        horloge.regler(MAINTENANT.plusHours(71));
         // note : (5+5+5+1 − 4) / 16 = 12/16 ; score = 100 × (30 × 3/4 + 25 + 15) / 70 = 89,29 → 89
         TrustScore apres = service.execute(PRESTATAIRE);
         assertThat(apres.resultatDe(NOTE)).isEqualTo(ResultatMetrique.disponible(NOTE, new BigDecimal("75.0"), 4));
         assertThat(apres.score()).isEqualTo(89);
+    }
+
+    @Test
+    @DisplayName("double aveugle (#7) : une note pas encore révélée n'entre pas dans le score ; révélée à l'instant même, elle y entre")
+    void noteNonRevelee() {
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE));
+        historiqueDeReference(PRESTATAIRE);
+        profils.existe(evaluation(PRESTATAIRE, 1, MAINTENANT.plusSeconds(1)));
+
+        assertThat(service.execute(PRESTATAIRE).resultatDe(NOTE))
+            .isEqualTo(ResultatMetrique.disponible(NOTE, new BigDecimal("81.3"), 4));
+
+        profils.existe(evaluation(PRESTATAIRE, 1, MAINTENANT));
+
+        // 5, 5, 4, 3 et 1 : (18 − 5) / 20 = 65 %
+        assertThat(service.execute(PRESTATAIRE).resultatDe(NOTE))
+            .isEqualTo(ResultatMetrique.disponible(NOTE, new BigDecimal("65.0"), 5));
     }
 
     @Test
@@ -182,13 +209,21 @@ class ComputeTrustScoreServiceTest {
         }
     }
 
+    /** Évaluation révélée la veille. */
     private void evaluation(UUID evalue, int note) {
-        profils.existe(Evaluation.builder()
+        profils.existe(evaluation(evalue, note, MAINTENANT.minusDays(1)));
+    }
+
+    private static Evaluation evaluation(UUID evalue, int note, LocalDateTime revelation) {
+        return Evaluation.builder()
             .id(UUID.randomUUID())
+            .demandeId(UUID.randomUUID())
             .evaluateurId(CLIENT)
             .evalueId(evalue)
             .note(note)
-            .build());
+            .createdAt(MAINTENANT.minusDays(4))
+            .revealedAt(revelation)
+            .build();
     }
 
     private UUID demande(UUID prestataire, StatutDemande statut) {
@@ -200,6 +235,8 @@ class ComputeTrustScoreServiceTest {
             .categorie(CategorieService.PLOMBERIE)
             .titre("Fuite sous l'évier")
             .statut(statut)
+            .createdAt(MAINTENANT.minusDays(2))
+            .updatedAt(MAINTENANT.minusHours(1))
             .build());
         return id;
     }
