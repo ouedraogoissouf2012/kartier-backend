@@ -76,6 +76,10 @@ kartier:
       # #15 : durée pendant laquelle un calcul de la heatmap est servi par le cache en mémoire (ISO-8601, de PT1S à
       # PT24H, une heure par défaut). Voir docs/configuration.md.
       duree-cache: ${KARTIER_HEATMAP_DUREE_CACHE:PT1H}
+    cohortes:
+      # #17 : durée pendant laquelle un calcul de la rétention des cohortes est servi par le cache en mémoire (ISO-8601,
+      # de PT1S à PT24H, une heure par défaut). Voir docs/configuration.md.
+      duree-cache: ${KARTIER_COHORTES_DUREE_CACHE:PT1H}
 
 logging:
   level:

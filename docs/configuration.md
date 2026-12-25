@@ -18,6 +18,7 @@ Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune 
 | `KARTIER_SUIVI_PURGE_INTERVALLE`, `KARTIER_SUIVI_PURGE_DELAI_INITIAL` | non | Durées ISO-8601 (défaut `PT5M` chacune) de la purge des positions GPS expirées (#11) : intervalle entre deux purges, et délai avant la première. Voir [Suivi GPS](#suivi-gps-du-prestataire-11). |
 | `KARTIER_SEQUESTRE_INTERVALLE`, `KARTIER_SEQUESTRE_DELAI_INITIAL` | non | Durées ISO-8601 (défaut `PT5M` et `PT1M`) des tâches planifiées du séquestre (#5) : intervalle entre deux passages, et délai avant le premier. Voir [Séquestre des fonds](#séquestre-des-fonds-5). |
 | `KARTIER_HEATMAP_DUREE_CACHE` | non | Durée ISO-8601 pendant laquelle un calcul de la heatmap des demandes est servi par le cache en mémoire (#15). Défaut `PT1H` ; de `PT1S` à `PT24H`, sinon l'application **refuse de démarrer**. Voir [Heatmap des demandes](#heatmap-des-demandes-15). |
+| `KARTIER_COHORTES_DUREE_CACHE` | non | Durée ISO-8601 pendant laquelle un calcul de la rétention des cohortes est servi par le cache en mémoire (#17). Défaut `PT1H` ; de `PT1S` à `PT24H`, sinon l'application **refuse de démarrer**. Voir [Rétention des cohortes](#rétention-des-cohortes-17). |
 
 Exemple en local (PowerShell) :
 
@@ -96,6 +97,20 @@ SELECT count(*) AS positions, min(recue_le) AS plus_ancienne FROM positions_suiv
 | Journal | Chaque calcul écrit une ligne `Heatmap <période> calculée en <n> ms` (logger `com.kartier.infrastructure.cache.CacheHeatmapMemoire`) : une lecture servie par le cache n'en écrit pas. |
 | Coût | Un calcul : deux requêtes (l'administrateur, l'agrégation) ; une lecture servie : une (l'administrateur). |
 | Données | Agrégats seulement : aucun identifiant d'utilisateur, aucune coordonnée de demande. |
+
+## Rétention des cohortes (#17)
+
+`GET /api/v1/admin/analytics/cohorts?depuis=AAAA-MM&jusqua=AAAA-MM` (administrateurs actifs, paramètres facultatifs : par défaut les 12 derniers mois) : par mois d'inscription, clients, prestataires et ensemble, part des inscrits actifs à J+30, J+60 et J+90. Définitions et décisions : [`adr/0006-cohortes-retention.md`](adr/0006-cohortes-retention.md).
+
+| Sujet | Règle |
+|---|---|
+| Actif | Au moins une interaction dans les 30 jours qui précèdent le jalon : [J+N−30, J+N[ après l'inscription. Les interactions sont les lignes de la vue `activites_utilisateurs` (V24) ; les connexions ne sont pas enregistrées. |
+| Observable | Un jalon n'est mesuré qu'à partir du 1er du mois suivant + N jours (`observableLe`) ; avant, `EN_COURS`, sans taux. |
+| Plage | 24 mois au plus, jamais après le mois en cours, pas avant `2000-01` ; sinon 400. |
+| Cache | En mémoire, une entrée par plage (16 au plus, la moins récemment lue part la première), servie `KARTIER_COHORTES_DUREE_CACHE` (une heure par défaut) ; la réponse donne `calculeLe` et `valableJusqua`. Un seul calcul à la fois par instance. Chaque instance a son propre cache. |
+| Journal | Chaque calcul écrit une ligne `Rétention des cohortes <depuis> à <jusqua> calculée en <n> ms` (logger `com.kartier.infrastructure.cache.CacheRetentionCohortesMemoire`). |
+| Coût | Un calcul : deux requêtes (l'administrateur, le relevé) ; une lecture servie : une (l'administrateur). |
+| Données | Comptes seulement : aucun identifiant d'utilisateur. |
 
 ## Séquestre des fonds (#5)
 

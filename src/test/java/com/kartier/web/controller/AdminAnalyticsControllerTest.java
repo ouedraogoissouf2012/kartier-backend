@@ -2,9 +2,16 @@ package com.kartier.web.controller;
 
 import com.kartier.application.port.in.GetHeatmapDemandesUseCase;
 import com.kartier.application.port.in.GetHeatmapDemandesUseCase.Query;
+import com.kartier.application.port.in.GetRetentionCohortesUseCase;
 import com.kartier.bootstrap.config.SecurityConfig;
 import com.kartier.domain.exception.AccesAnalyticsRefuseException;
+import com.kartier.domain.exception.PlageCohortesInvalideException;
 import com.kartier.domain.model.CategorieService;
+import com.kartier.domain.model.UserRole;
+import com.kartier.domain.model.cohorte.EffectifsCohorte;
+import com.kartier.domain.model.cohorte.JalonRetention;
+import com.kartier.domain.model.cohorte.PlageCohortes;
+import com.kartier.domain.model.cohorte.RetentionCohortes;
 import com.kartier.domain.model.heatmap.ActiviteQuartier;
 import com.kartier.domain.model.heatmap.ActiviteQuartiers;
 import com.kartier.domain.model.heatmap.DemandesHorsCarte;
@@ -15,6 +22,7 @@ import com.kartier.domain.model.heatmap.RepartitionNotes;
 import com.kartier.domain.vo.GeoLocation;
 import com.kartier.infrastructure.security.JwtAdapter;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -27,6 +35,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -67,6 +76,9 @@ class AdminAnalyticsControllerTest {
 
     @MockBean
     private GetHeatmapDemandesUseCase getHeatmapDemandesUseCase;
+
+    @MockBean
+    private GetRetentionCohortesUseCase getRetentionCohortesUseCase;
 
     @MockBean
     private JwtAdapter jwtAdapter;
@@ -201,5 +213,170 @@ class AdminAnalyticsControllerTest {
         mvc.perform(get(URL).param("periode", "30j"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.message").value("Réservé aux administrateurs"));
+    }
+
+    /**
+     * Contrat HTTP de {@code GET /api/v1/admin/analytics/cohorts?depuis=AAAA-MM&jusqua=AAAA-MM} (#17) : réservé au rôle
+     * ADMIN du jeton (vérifié à nouveau en base par le use case), mois facultatifs écrits AAAA-MM.
+     */
+    @Nested
+    @DisplayName("cohortes")
+    class Cohortes {
+
+        private static final String COHORTES = "/api/v1/admin/analytics/cohorts";
+        private static final PlageCohortes AOUT_SEPTEMBRE = new PlageCohortes(YearMonth.of(2026, 8), YearMonth.of(2026, 9));
+
+        @Test
+        @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
+        @DisplayName("200 : plage, instant du calcul, règles, puis par mois l'ensemble, les clients et les prestataires ; des comptes seulement")
+        void cohortes() throws Exception {
+            when(getRetentionCohortesUseCase.execute(new GetRetentionCohortesUseCase.Query(
+                ADMIN, YearMonth.of(2026, 8), YearMonth.of(2026, 9)))).thenReturn(RetentionCohortes.calculer(
+                AOUT_SEPTEMBRE, CALCULE_LE, CALCULE_LE.plusHours(1), List.of(
+                    new EffectifsCohorte(YearMonth.of(2026, 8), UserRole.CLIENT, 10, actifs(4, 2, 1)),
+                    new EffectifsCohorte(YearMonth.of(2026, 8), UserRole.PRESTATAIRE, 2, actifs(2, 1, 0)),
+                    new EffectifsCohorte(YearMonth.of(2026, 9), UserRole.CLIENT, 3, actifs(1, 1, 1)))));
+
+            mvc.perform(get(COHORTES).param("depuis", "2026-08").param("jusqua", "2026-09"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.depuis").value("2026-08"))
+                .andExpect(jsonPath("$.jusqua").value("2026-09"))
+                .andExpect(jsonPath("$.calculeLe").value("2026-12-25T10:00:00.123456"))
+                .andExpect(jsonPath("$.valableJusqua").value("2026-12-25T11:00:00.123456"))
+                .andExpect(jsonPath("$.regles.fenetreActiviteJours").value(30))
+                .andExpect(jsonPath("$.regles.jalons", hasSize(3)))
+                .andExpect(jsonPath("$.regles.jalons[0].jalon").value("J30"))
+                .andExpect(jsonPath("$.regles.jalons[0].debutJours").value(0))
+                .andExpect(jsonPath("$.regles.jalons[0].finJours").value(30))
+                .andExpect(jsonPath("$.regles.jalons[2].jalon").value("J90"))
+                .andExpect(jsonPath("$.regles.jalons[2].debutJours").value(60))
+                .andExpect(jsonPath("$.regles.jalons[2].finJours").value(90))
+                .andExpect(jsonPath("$.cohortes", hasSize(2)))
+                .andExpect(jsonPath("$.cohortes[0].mois").value("2026-08"))
+                .andExpect(jsonPath("$.cohortes[0].ensemble.inscrits").value(12))
+                .andExpect(jsonPath("$.cohortes[0].ensemble.retention", hasSize(3)))
+                .andExpect(jsonPath("$.cohortes[0].ensemble.retention[0].jalon").value("J30"))
+                .andExpect(jsonPath("$.cohortes[0].ensemble.retention[0].statut").value("MESUREE"))
+                .andExpect(jsonPath("$.cohortes[0].ensemble.retention[0].observableLe").value("2026-10-01T00:00:00"))
+                .andExpect(jsonPath("$.cohortes[0].ensemble.retention[0].actifs").value(6))
+                .andExpect(jsonPath("$.cohortes[0].ensemble.retention[0].taux").value(50.0))
+                .andExpect(jsonPath("$.cohortes[0].ensemble.retention[2].taux").value(8.3))
+                .andExpect(jsonPath("$.cohortes[0].clients.inscrits").value(10))
+                .andExpect(jsonPath("$.cohortes[0].clients.retention[1].taux").value(20.0))
+                .andExpect(jsonPath("$.cohortes[0].prestataires.inscrits").value(2))
+                .andExpect(jsonPath("$.cohortes[0].prestataires.retention[2].actifs").value(0))
+                .andExpect(jsonPath("$.cohortes[0].prestataires.retention[2].taux").value(0.0))
+                .andExpect(jsonPath("$.cohortes[1].mois").value("2026-09"))
+                .andExpect(jsonPath("$.cohortes[1].clients.retention[2].statut").value("EN_COURS"))
+                .andExpect(jsonPath("$.cohortes[1].clients.retention[2].observableLe").value("2026-12-30T00:00:00"))
+                .andExpect(jsonPath("$.cohortes[1].clients.retention[2].actifs").value(nullValue()))
+                .andExpect(jsonPath("$.cohortes[1].clients.retention[2].taux").value(nullValue()))
+                .andExpect(jsonPath("$.cohortes[1].prestataires.inscrits").value(0))
+                .andExpect(jsonPath("$.cohortes[1].prestataires.retention[0].statut").value("SANS_INSCRIT"))
+                .andExpect(jsonPath("$.cohortes[1].prestataires.retention[0].taux").value(nullValue()))
+                // Taux au dixième, jamais en notation scientifique ; un en cours n'est jamais 0 %.
+                .andExpect(content().string(containsString("\"actifs\":6,\"taux\":50.0}")))
+                .andExpect(content().string(containsString("\"statut\":\"EN_COURS\",\"observableLe\":\"2026-12-30T00:00:00\","
+                    + "\"actifs\":null,\"taux\":null")))
+                // Des comptes seulement : aucun identifiant, aucune donnée de personne.
+                .andExpect(content().string(not(containsString("email"))))
+                .andExpect(content().string(not(containsString("\"id\""))))
+                .andExpect(content().string(not(containsString("Id\""))));
+
+            verify(getRetentionCohortesUseCase).execute(
+                new GetRetentionCohortesUseCase.Query(ADMIN, YearMonth.of(2026, 8), YearMonth.of(2026, 9)));
+        }
+
+        @Test
+        @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
+        @DisplayName("sans paramètre : mois absents transmis tels quels (valeurs par défaut du use case)")
+        void sansParametre() throws Exception {
+            when(getRetentionCohortesUseCase.execute(new GetRetentionCohortesUseCase.Query(ADMIN, null, null)))
+                .thenReturn(RetentionCohortes.calculer(AOUT_SEPTEMBRE, CALCULE_LE, CALCULE_LE.plusHours(1), List.of()));
+
+            mvc.perform(get(COHORTES))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cohortes", hasSize(2)))
+                .andExpect(jsonPath("$.cohortes[0].ensemble.inscrits").value(0));
+
+            verify(getRetentionCohortesUseCase).execute(new GetRetentionCohortesUseCase.Query(ADMIN, null, null));
+        }
+
+        @Test
+        @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
+        @DisplayName("un seul mois donné : l'autre absent")
+        void unSeulMois() throws Exception {
+            when(getRetentionCohortesUseCase.execute(any()))
+                .thenReturn(RetentionCohortes.calculer(AOUT_SEPTEMBRE, CALCULE_LE, CALCULE_LE.plusHours(1), List.of()));
+
+            mvc.perform(get(COHORTES).param("jusqua", "2026-09")).andExpect(status().isOk());
+            mvc.perform(get(COHORTES).param("depuis", "2026-08")).andExpect(status().isOk());
+
+            verify(getRetentionCohortesUseCase).execute(new GetRetentionCohortesUseCase.Query(ADMIN, null, YearMonth.of(2026, 9)));
+            verify(getRetentionCohortesUseCase).execute(new GetRetentionCohortesUseCase.Query(ADMIN, YearMonth.of(2026, 8), null));
+        }
+
+        @ParameterizedTest(name = "« {0} »")
+        @ValueSource(strings = {"", " ", "2026-1", "2026-13", "2026/08", "202608", "2026-08-01", "+2026-08", "août", "2026-08<script>"})
+        @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
+        @DisplayName("mois mal écrit : 400 qui nomme le paramètre, sans renvoyer la valeur reçue, sans calcul")
+        void moisInvalide(String mois) throws Exception {
+            mvc.perform(get(COHORTES).param("depuis", mois))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Mois invalide pour « depuis » : format attendu AAAA-MM (par exemple 2026-01)"));
+            mvc.perform(get(COHORTES).param("depuis", "2026-08").param("jusqua", mois))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Mois invalide pour « jusqua » : format attendu AAAA-MM (par exemple 2026-01)"));
+
+            verifyNoInteractions(getRetentionCohortesUseCase);
+        }
+
+        @Test
+        @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
+        @DisplayName("plage refusée par le use case (après le mois en cours, trop longue) : 400 avec son message")
+        void plageRefusee() throws Exception {
+            when(getRetentionCohortesUseCase.execute(any()))
+                .thenThrow(new PlageCohortesInvalideException("« jusqua » ne peut pas dépasser le mois en cours"));
+
+            mvc.perform(get(COHORTES).param("jusqua", "2030-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("« jusqua » ne peut pas dépasser le mois en cours"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"CLIENT", "PRESTATAIRE"})
+        @DisplayName("client ou prestataire : 403, le use case n'est jamais appelé")
+        void nonAdministrateur(String role) throws Exception {
+            mvc.perform(get(COHORTES).with(user(ADMINISTRATEUR).roles(role)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Accès refusé"));
+
+            verifyNoInteractions(getRetentionCohortesUseCase);
+        }
+
+        @Test
+        @DisplayName("sans authentification : refusé, le use case n'est jamais appelé")
+        void nonAuthentifie() throws Exception {
+            mvc.perform(get(COHORTES)).andExpect(status().isForbidden());
+
+            verifyNoInteractions(getRetentionCohortesUseCase);
+        }
+
+        @Test
+        @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
+        @DisplayName("rôle ADMIN dans le jeton, mais administrateur désactivé en base : 403 du use case")
+        void administrateurDesactive() throws Exception {
+            when(getRetentionCohortesUseCase.execute(any())).thenThrow(AccesAnalyticsRefuseException.reserveAuxAdministrateurs());
+
+            mvc.perform(get(COHORTES))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Réservé aux administrateurs"));
+        }
+
+        private static Map<JalonRetention, Long> actifs(long j30, long j60, long j90) {
+            return Map.of(JalonRetention.J30, j30, JalonRetention.J60, j60, JalonRetention.J90, j90);
+        }
     }
 }

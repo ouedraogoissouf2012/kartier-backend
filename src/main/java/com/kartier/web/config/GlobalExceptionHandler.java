@@ -20,6 +20,7 @@ import com.kartier.domain.exception.LitigeInvalideException;
 import com.kartier.domain.exception.MessageVocalInvalideException;
 import com.kartier.domain.exception.MessageVocalTropVolumineuxException;
 import com.kartier.domain.exception.PeriodeHeatmapInvalideException;
+import com.kartier.domain.exception.PlageCohortesInvalideException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
 import com.kartier.domain.exception.RayonRechercheInvalideException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
@@ -136,6 +137,16 @@ public class GlobalExceptionHandler {
     /** Période de la heatmap hors de 7j, 30j, 90j (#15) : le message liste les valeurs acceptées, jamais la valeur reçue. */
     @ExceptionHandler(PeriodeHeatmapInvalideException.class)
     public ResponseEntity<ErrorResponse> handlePeriodeHeatmapInvalide(PeriodeHeatmapInvalideException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /**
+     * Plage de cohortes refusée (#17) : mois mal écrit, à l'envers, trop longue, avant 2000 ou après le mois en cours. Le
+     * message ne renvoie jamais la valeur reçue.
+     */
+    @ExceptionHandler(PlageCohortesInvalideException.class)
+    public ResponseEntity<ErrorResponse> handlePlageCohortesInvalide(PlageCohortesInvalideException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ErrorResponse.of(400, ex.getMessage()));
     }
