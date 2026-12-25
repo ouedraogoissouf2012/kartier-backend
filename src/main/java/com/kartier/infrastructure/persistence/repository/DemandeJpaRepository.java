@@ -1,5 +1,6 @@
 package com.kartier.infrastructure.persistence.repository;
 
+import com.kartier.domain.model.StatutDemande;
 import com.kartier.infrastructure.persistence.entity.DemandeEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -27,4 +28,23 @@ public interface DemandeJpaRepository extends JpaRepository<DemandeEntity, UUID>
     long countByPrestataireId(UUID prestataireId);
 
     long countByPrestataireIdAndStatut(UUID prestataireId, String statut);
+
+    /**
+     * Nombre de demandes du prestataire dans chaque statut, en une requête (Trust Score, #6). Un statut sans
+     * aucune demande n'a pas de ligne.
+     */
+    @Query("""
+        SELECT d.statut AS statut, COUNT(d) AS nombre
+        FROM DemandeEntity d
+        WHERE d.prestataireId = :prestataireId
+        GROUP BY d.statut
+        """)
+    List<NombreParStatut> compterParStatutPourPrestataire(@Param("prestataireId") UUID prestataireId);
+
+    /** Ligne de {@link #compterParStatutPourPrestataire}. */
+    interface NombreParStatut {
+        StatutDemande getStatut();
+
+        long getNombre();
+    }
 }
