@@ -6,6 +6,7 @@ import com.kartier.domain.exception.AccesRefuseException;
 import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.exception.ConflitEvaluationException;
 import com.kartier.domain.exception.ConflitKycException;
+import com.kartier.domain.exception.ConflitLitigeException;
 import com.kartier.domain.exception.ConflitSuiviException;
 import com.kartier.domain.exception.CoordonneesInvalidesException;
 import com.kartier.domain.exception.DecisionKycInvalideException;
@@ -14,6 +15,7 @@ import com.kartier.domain.exception.DocumentKycInvalideException;
 import com.kartier.domain.exception.DocumentKycTropVolumineuxException;
 import com.kartier.domain.exception.EvaluationInvalideException;
 import com.kartier.domain.exception.InvalidCredentialsException;
+import com.kartier.domain.exception.LitigeInvalideException;
 import com.kartier.domain.exception.MessageVocalInvalideException;
 import com.kartier.domain.exception.MessageVocalTropVolumineuxException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
@@ -174,6 +176,23 @@ public class GlobalExceptionHandler {
             .body(ErrorResponse.of(413, ex.getMessage()));
     }
 
+    /**
+     * État de la demande ou du litige incompatible (demande non contestable, litige déjà en cours ou tranché, retrait
+     * définitif, transition impossible, délai non écoulé) ou modification concurrente (#9).
+     */
+    @ExceptionHandler(ConflitLitigeException.class)
+    public ResponseEntity<ErrorResponse> handleConflitLitige(ConflitLitigeException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ErrorResponse.of(409, ex.getMessage()));
+    }
+
+    /** Saisie d'un litige ou d'une décision refusée par le domaine (#9). */
+    @ExceptionHandler(LitigeInvalideException.class)
+    public ResponseEntity<ErrorResponse> handleLitigeInvalide(LitigeInvalideException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
     /** Message vocal vide, d'un format non accepté, illisible, sans échantillon ou trop long (#12). */
     @ExceptionHandler(MessageVocalInvalideException.class)
     public ResponseEntity<ErrorResponse> handleMessageVocalInvalide(MessageVocalInvalideException ex) {
@@ -229,18 +248,31 @@ public class GlobalExceptionHandler {
 
     /**
      * Paramètre de chemin ou de requête d'un type invalide (identifiant qui n'est pas un UUID, statut inconnu).
-     * Pour un enum, le message liste les valeurs acceptées ; la valeur reçue n'est jamais renvoyée.
+     * Pour un enum, ou une liste d'enums (statuts répétés d'une file d'examen, #9), le message liste les valeurs
+     * acceptées ; la valeur reçue n'est jamais renvoyée.
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         String message = "Valeur invalide pour « " + ex.getName() + " »";
-        Class<?> type = ex.getRequiredType();
+        Class<?> type = typeAttendu(ex);
         if (type != null && type.isEnum()) {
             message += " : valeurs acceptées " + Arrays.stream(type.getEnumConstants())
                 .map(Object::toString)
                 .collect(Collectors.joining(", "));
         }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ErrorResponse.of(400, message));
+    }
+
+    /** Type d'un paramètre, ou de ses éléments s'il s'agit d'un tableau ou d'une collection. */
+    private static Class<?> typeAttendu(MethodArgumentTypeMismatchException ex) {
+        Class<?> type = ex.getRequiredType();
+        if (type != null && type.isArray()) {
+            return type.getComponentType();
+        }
+        if ((type == null || !type.isEnum()) && ex.getParameter() != null) {
+            return ex.getParameter().nested().getNestedParameterType();
+        }
+        return type;
     }
 
     /**

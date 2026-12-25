@@ -21,7 +21,8 @@ import java.util.Objects;
  *   <li><b>note</b> : (moyenne − 1) / 4, sur toutes les évaluations reçues ;</li>
  *   <li><b>complétion</b> : terminées / (terminées + annulées), sur les demandes clôturées ;</li>
  *   <li><b>vérification</b> : 1 si le compte est vérifié par un administrateur, 0 sinon ;</li>
- *   <li><b>réponse</b> et <b>litiges</b> : aucune source aujourd'hui, donc indisponibles.</li>
+ *   <li><b>litiges</b> (#9) : 1 − pertes / prestations dont l'issue est connue ({@link Mesure#litiges}) ;</li>
+ *   <li><b>réponse</b> : aucune source aujourd'hui (#56), donc indisponible.</li>
  * </ul>
  *
  * <h2>Métriques sans données : poids redistribué</h2>
@@ -34,7 +35,7 @@ import java.util.Objects;
  * </pre>
  * calculé en fractions exactes, puis arrondi à l'entier, la moitié vers le haut (62,5 → 63).
  * La {@linkplain TrustScore#couverture() couverture} vaut Σ_{m ∈ D} poids(m) : la part de la formule réellement
- * appuyée sur des données (70 % au mieux tant que réponse et litiges n'ont pas de source).
+ * appuyée sur des données (85 % au mieux tant que le temps de réponse n'a pas de source).
  *
  * <h2>Prestataire sans historique</h2>
  * Si aucune métrique comportementale n'est disponible, le score est {@link StatutTrustScore#NON_CALCULE} :

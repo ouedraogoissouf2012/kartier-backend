@@ -63,6 +63,19 @@ public record Mesure(long numerateur, long denominateur, long observations) {
         return new Mesure(bilan.terminees(), cloturees, cloturees);
     }
 
+    /**
+     * 1 − taux de litiges perdus : {@code 1 − pertes / prestations}, soit {@code (100n − pertes) / 100n} pour n
+     * prestations dont l'issue est connue et des pertes en centièmes de litige ({@link BilanLitiges}).
+     */
+    public static Mesure litiges(BilanLitiges bilan) {
+        long prestations = bilan.prestations();
+        if (prestations == 0) {
+            return sansObservation();
+        }
+        long centiemes = Math.multiplyExact(prestations, 100L);
+        return new Mesure(centiemes - bilan.pertesEnCentiemes(), centiemes, prestations);
+    }
+
     /** Compte vérifié : 1, sinon 0 ; un seul fait observé. */
     public static Mesure verification(boolean verifie) {
         return new Mesure(verifie ? 1 : 0, 1, 1);
