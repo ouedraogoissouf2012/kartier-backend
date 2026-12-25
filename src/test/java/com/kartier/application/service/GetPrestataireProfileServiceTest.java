@@ -1,5 +1,6 @@
 package com.kartier.application.service;
 
+import com.kartier.application.fake.HorlogeDeTest;
 import com.kartier.application.fake.InMemoryProfileStore;
 import com.kartier.application.fake.InMemoryUserStore;
 import com.kartier.application.fake.Utilisateurs;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class GetPrestataireProfileServiceTest {
 
     private static final UUID PRESTATAIRE = UUID.randomUUID();
+    private static final LocalDateTime MAINTENANT = LocalDateTime.of(2026, 12, 21, 8, 0);
 
     private InMemoryUserStore users;
     private InMemoryProfileStore profils;
@@ -29,7 +32,7 @@ class GetPrestataireProfileServiceTest {
     void setUp() {
         users = new InMemoryUserStore();
         profils = new InMemoryProfileStore();
-        service = new GetPrestataireProfileService(users, profils);
+        service = new GetPrestataireProfileService(users, profils, new HorlogeDeTest(MAINTENANT));
     }
 
     @Test
@@ -59,6 +62,49 @@ class GetPrestataireProfileServiceTest {
         assertThat(profil.getEvaluations()).containsExactlyInAnyOrder(quatre, cinq);
         assertThat(profil.getNoteMoyenne()).isEqualTo(4.5);
         assertThat(profil.getNbEvaluations()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("double aveugle (#7) : une note pas encore révélée n'est ni listée, ni comptée, ni dans la moyenne")
+    void noteNonReveleeInvisible() {
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE));
+        Evaluation revelee = evaluation(PRESTATAIRE, 4);
+        profils.existe(revelee);
+        profils.existe(evaluation(PRESTATAIRE, 1).toBuilder().revealedAt(MAINTENANT.plusSeconds(1)).build());
+        profils.existe(evaluation(PRESTATAIRE, 1).toBuilder().revealedAt(MAINTENANT.plusHours(72)).build());
+
+        PrestataireProfile profil = service.execute(PRESTATAIRE);
+
+        assertThat(profil.getEvaluations()).containsExactly(revelee);
+        assertThat(profil.getNbEvaluations()).isEqualTo(1);
+        assertThat(profil.getNoteMoyenne()).isEqualTo(4.0);
+    }
+
+    @Test
+    @DisplayName("double aveugle (#7) : une note révélée à l'instant même de la lecture est visible")
+    void noteReveleeALInstant() {
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE));
+        Evaluation aLInstant = evaluation(PRESTATAIRE, 2).toBuilder().revealedAt(MAINTENANT).build();
+        profils.existe(aLInstant);
+
+        PrestataireProfile profil = service.execute(PRESTATAIRE);
+
+        assertThat(profil.getEvaluations()).containsExactly(aLInstant);
+        assertThat(profil.getNbEvaluations()).isEqualTo(1);
+        assertThat(profil.getNoteMoyenne()).isEqualTo(2.0);
+    }
+
+    @Test
+    @DisplayName("double aveugle (#7) : seules des notes non révélées, le profil se lit comme sans évaluation")
+    void seulementDesNotesNonRevelees() {
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE));
+        profils.existe(evaluation(PRESTATAIRE, 5).toBuilder().revealedAt(MAINTENANT.plusMinutes(1)).build());
+
+        PrestataireProfile profil = service.execute(PRESTATAIRE);
+
+        assertThat(profil.getEvaluations()).isEmpty();
+        assertThat(profil.getNbEvaluations()).isZero();
+        assertThat(profil.getNoteMoyenne()).isNull();
     }
 
     @Test
@@ -99,12 +145,15 @@ class GetPrestataireProfileServiceTest {
             .build();
     }
 
+    /** Évaluation révélée la veille de la lecture. */
     private static Evaluation evaluation(UUID evalue, int note) {
         return Evaluation.builder()
             .id(UUID.randomUUID())
             .evaluateurId(UUID.randomUUID())
             .evalueId(evalue)
             .note(note)
+            .createdAt(MAINTENANT.minusDays(3))
+            .revealedAt(MAINTENANT.minusDays(1))
             .build();
     }
 }

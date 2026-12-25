@@ -13,6 +13,8 @@ import com.kartier.domain.model.trustscore.TrustScore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.UUID;
@@ -21,7 +23,8 @@ import java.util.UUID;
  * Réunit les sources du Trust Score d'un prestataire et délègue le calcul au domaine ({@link CalculTrustScore}).
  *
  * <ul>
- *   <li>note : évaluations reçues ({@link LoadStatistiquesEvaluationsPort}) ;</li>
+ *   <li>note : évaluations reçues et déjà révélées ({@link LoadStatistiquesEvaluationsPort}) : une note encore
+ *       cachée par le double aveugle (#7) n'y entre pas ;</li>
  *   <li>complétion : demandes clôturées ({@link LoadBilanDemandesPort}) ;</li>
  *   <li>vérification : le compte du prestataire ({@link LoadUserPort}) ;</li>
  *   <li>temps de réponse : aucune source. {@code updated_at} est écrasé à chaque changement de statut : la date
@@ -31,7 +34,8 @@ import java.util.UUID;
  * Ces deux dernières métriques sont donc absentes des mesures, c'est-à-dire indisponibles : leur poids est
  * redistribué, aucune valeur n'est inventée.
  *
- * <p>Rien n'est stocké : trois requêtes indexées à chaque lecture, pour un score toujours à jour.
+ * <p>Rien n'est stocké : trois requêtes indexées à chaque lecture, pour un score toujours à jour. L'instant de
+ * lecture vient de l'horloge injectée.
  */
 @Service
 @Transactional(readOnly = true)
@@ -40,13 +44,16 @@ public class ComputeTrustScoreService implements ComputeTrustScoreUseCase {
     private final LoadUserPort loadUserPort;
     private final LoadStatistiquesEvaluationsPort loadStatistiquesEvaluationsPort;
     private final LoadBilanDemandesPort loadBilanDemandesPort;
+    private final Clock horloge;
 
     public ComputeTrustScoreService(LoadUserPort loadUserPort,
                                     LoadStatistiquesEvaluationsPort loadStatistiquesEvaluationsPort,
-                                    LoadBilanDemandesPort loadBilanDemandesPort) {
+                                    LoadBilanDemandesPort loadBilanDemandesPort,
+                                    Clock horloge) {
         this.loadUserPort = loadUserPort;
         this.loadStatistiquesEvaluationsPort = loadStatistiquesEvaluationsPort;
         this.loadBilanDemandesPort = loadBilanDemandesPort;
+        this.horloge = horloge;
     }
 
     @Override
@@ -56,7 +63,9 @@ public class ComputeTrustScoreService implements ComputeTrustScoreUseCase {
             .orElseThrow(() -> new PrestataireIntrouvableException(prestataireId));
 
         Map<MetriqueTrustScore, Mesure> mesures = new EnumMap<>(MetriqueTrustScore.class);
-        mesures.put(MetriqueTrustScore.NOTE, Mesure.note(loadStatistiquesEvaluationsPort.loadRecuesPar(prestataireId)));
+        LocalDateTime maintenant = LocalDateTime.now(horloge);
+        mesures.put(MetriqueTrustScore.NOTE,
+            Mesure.note(loadStatistiquesEvaluationsPort.loadReveleesRecuesPar(prestataireId, maintenant)));
         mesures.put(MetriqueTrustScore.COMPLETION, Mesure.completion(loadBilanDemandesPort.loadPourPrestataire(prestataireId)));
         mesures.put(MetriqueTrustScore.VERIFICATION, Mesure.verification(prestataire.isVerifie()));
         return CalculTrustScore.calculer(mesures);
