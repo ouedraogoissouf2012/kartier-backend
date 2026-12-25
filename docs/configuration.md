@@ -46,3 +46,12 @@ Les valeurs suivantes ont été publiées dans l'historique du dépôt (commit `
 - [ ] **Comptes ADMIN créés par la faille #20** : voir la requête d'audit dans #20, à exécuter **après** la rotation du secret JWT.
 
 Le choix de ne pas réécrire l'historique git est expliqué dans [`adr/0001-secrets-historique-git.md`](adr/0001-secrets-historique-git.md).
+
+## V14 : évaluations antérieures au double aveugle (#7, #25)
+Avant #25, une évaluation pouvait être écrite sans demande, sur une demande non terminée ou par un tiers. V14 ne détruit rien : ces évaluations sont **déplacées** dans `evaluations_archivees`, avec un motif, et ne comptent plus ni dans le profil ni dans le Trust Score. Le journal de démarrage (Flyway) affiche le bilan par motif. Pour le relire après déploiement :
+
+```sql
+SELECT motif, count(*) FROM evaluations_archivees GROUP BY motif ORDER BY motif;
+```
+
+Les évaluations conservées reçoivent une date de révélation (`revealed_at`) calculée avec la règle de l'application : seconde note de la demande, ou au plus tard clôture + 72 h. La base et l'application doivent partager le même fuseau horaire (dates en `TIMESTAMP` sans fuseau, comme le reste du schéma).
