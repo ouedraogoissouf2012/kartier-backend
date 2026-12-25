@@ -7,6 +7,7 @@ import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.exception.ConflitEvaluationException;
 import com.kartier.domain.exception.ConflitKycException;
 import com.kartier.domain.exception.ConflitLitigeException;
+import com.kartier.domain.exception.ConflitSequestreException;
 import com.kartier.domain.exception.ConflitSuiviException;
 import com.kartier.domain.exception.CoordonneesInvalidesException;
 import com.kartier.domain.exception.DecisionKycInvalideException;
@@ -198,6 +199,16 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(ConflitLitigeException.class)
     public ResponseEntity<ErrorResponse> handleConflitLitige(ConflitLitigeException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ErrorResponse.of(409, ex.getMessage()));
+    }
+
+    /**
+     * État du séquestre incompatible (aucun paiement reçu, fonds déjà réglés, prestation non terminée, litige en cours ou
+     * tranché) ou modification concurrente (#5).
+     */
+    @ExceptionHandler(ConflitSequestreException.class)
+    public ResponseEntity<ErrorResponse> handleConflitSequestre(ConflitSequestreException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(ErrorResponse.of(409, ex.getMessage()));
     }

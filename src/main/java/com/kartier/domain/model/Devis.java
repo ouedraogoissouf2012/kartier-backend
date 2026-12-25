@@ -150,7 +150,7 @@ public final class Devis {
 
     /** Montant lisible dans un message : « 25 000 FCFA » (espace simple, indépendant de la locale du serveur). */
     public String libelleMontant() {
-        return String.format(Locale.ROOT, "%,d", montantXof).replace(',', ' ') + " FCFA";
+        return FrancsCfa.libelle(montantXof);
     }
 
     private void exigerLeClient(Demande demande, UUID userId) {
