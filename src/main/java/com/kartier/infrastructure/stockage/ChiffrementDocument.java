@@ -9,14 +9,14 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 
 /**
- * Chiffrement au repos des pièces d'identité (#8) : AES-256-GCM, chiffrement authentifié (toute altération est
- * détectée à la lecture).
+ * Chiffrement au repos des fichiers privés — pièces d'identité (#8), messages vocaux (#12) : AES-256-GCM, chiffrement
+ * authentifié (toute altération est détectée à la lecture).
  *
  * <p>Format d'un fichier : {@code [version : 1 octet = 1][IV : 12 octets][chiffré + étiquette de 16 octets]}.
  * <ul>
  *   <li>l'IV est tiré au hasard à chaque écriture : deux chiffrements du même contenu diffèrent ;</li>
- *   <li>les données associées sont la clé de stockage du document : un fichier recopié ou déplacé sous la clé d'un
- *       autre dossier ne se déchiffre pas ;</li>
+ *   <li>les données associées sont la clé de stockage du fichier : un fichier recopié ou déplacé sous la clé d'un
+ *       autre ne se déchiffre pas ;</li>
  *   <li>l'octet de version permettra une rotation de clé ou un changement d'algorithme sans ambiguïté.</li>
  * </ul>
  * Avec un IV aléatoire de 96 bits, une même clé reste sûre bien au-delà du volume attendu (limite usuelle : 2^32
