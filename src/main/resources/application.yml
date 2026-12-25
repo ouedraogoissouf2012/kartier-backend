@@ -62,6 +62,10 @@ kartier:
     # l'application refuse de démarrer (StockageDocumentFichierLocal).
     repertoire: ${KARTIER_KYC_REPERTOIRE:}
     cle-chiffrement: ${KARTIER_KYC_CLE_CHIFFREMENT:}
+  audio:
+    # Messages vocaux (#12), voir docs/configuration.md. Facultatif : par défaut, le sous-répertoire
+    # « messages-vocaux » de KARTIER_KYC_REPERTOIRE ; la clé est dérivée de KARTIER_KYC_CLE_CHIFFREMENT.
+    repertoire: ${KARTIER_AUDIO_REPERTOIRE:}
 
 logging:
   level:

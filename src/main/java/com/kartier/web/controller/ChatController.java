@@ -6,6 +6,7 @@ import com.kartier.domain.model.Message;
 import com.kartier.web.dto.request.SendMessageRequest;
 import com.kartier.web.dto.response.ConversationResponse;
 import com.kartier.web.dto.response.MessageResponse;
+import com.kartier.web.websocket.DestinationsStomp;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -69,7 +70,7 @@ public class ChatController {
         UUID lecteurId = UUID.fromString(auth.getName());
         return ResponseEntity.ok(
             getMessages.execute(new GetMessagesUseCase.Query(conversationId, lecteurId, page, size))
-                .stream().map(this::toMsgResponse).toList()
+                .stream().map(MessageResponse::from).toList()
         );
     }
 
@@ -86,32 +87,23 @@ public class ChatController {
             new SendMessageUseCase.Command(request.conversationId(), auteurId, request.contenu())
         );
 
-        MessageResponse response = toMsgResponse(saved);
+        MessageResponse response = MessageResponse.from(saved);
 
         // Push temps réel via STOMP vers les abonnés de la conversation
-        messagingTemplate.convertAndSend(
-            "/topic/conversation." + request.conversationId(),
-            response
-        );
+        messagingTemplate.convertAndSend(DestinationsStomp.conversation(request.conversationId()), response);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     // ---- Mappers ----
 
-    private MessageResponse toMsgResponse(Message m) {
-        return new MessageResponse(
-            m.getId(), m.getConversationId(), m.getAuteurId(),
-            m.getAuteurNom(), m.getContenu(), m.isLu(), m.getCreatedAt()
-        );
-    }
-
+    /** Le dernier message, texte ou vocal, est présenté comme dans l'historique ({@link MessageResponse#from}, #12). */
     private ConversationResponse toConvResponse(Conversation c) {
         return new ConversationResponse(
             c.getId(), c.getClientId(), c.getClientNom(),
             c.getPrestataireId(), c.getPrestataireNom(),
             c.getDemandeId(),
-            c.getDernierMessage() != null ? toMsgResponse(c.getDernierMessage()) : null,
+            c.getDernierMessage() != null ? MessageResponse.from(c.getDernierMessage()) : null,
             c.getCreatedAt()
         );
     }

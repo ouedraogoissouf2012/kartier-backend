@@ -14,6 +14,8 @@ import com.kartier.domain.exception.DocumentKycInvalideException;
 import com.kartier.domain.exception.DocumentKycTropVolumineuxException;
 import com.kartier.domain.exception.EvaluationInvalideException;
 import com.kartier.domain.exception.InvalidCredentialsException;
+import com.kartier.domain.exception.MessageVocalInvalideException;
+import com.kartier.domain.exception.MessageVocalTropVolumineuxException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
@@ -28,6 +30,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -171,6 +174,20 @@ public class GlobalExceptionHandler {
             .body(ErrorResponse.of(413, ex.getMessage()));
     }
 
+    /** Message vocal vide, d'un format non accepté, illisible, sans échantillon ou trop long (#12). */
+    @ExceptionHandler(MessageVocalInvalideException.class)
+    public ResponseEntity<ErrorResponse> handleMessageVocalInvalide(MessageVocalInvalideException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /** Message vocal au-delà de la taille maximale, selon le domaine ou le contrôleur (#12). */
+    @ExceptionHandler(MessageVocalTropVolumineuxException.class)
+    public ResponseEntity<ErrorResponse> handleMessageVocalTropVolumineux(MessageVocalTropVolumineuxException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+            .body(ErrorResponse.of(413, ex.getMessage()));
+    }
+
     /**
      * Requête au-delà de {@code spring.servlet.multipart.max-file-size} ou {@code max-request-size}, refusée par le
      * conteneur avant d'atteindre un contrôleur (#8). Même message que la limite du domaine, qui a la même valeur.
@@ -179,6 +196,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
             .body(ErrorResponse.of(413, new DocumentKycTropVolumineuxException().getMessage()));
+    }
+
+    /** Paramètre de requête ou champ de formulaire obligatoire absent ({@code conversationId} d'un message vocal…). */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, "Paramètre « " + ex.getParameterName() + " » manquant"));
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)

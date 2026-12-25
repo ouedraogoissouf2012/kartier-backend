@@ -13,7 +13,8 @@ Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune 
 | `KARTIER_WS_ORIGINES` | en production | Origines navigateur autorisées sur `/ws`, séparées par des virgules. `*` et une liste vide refusent le démarrage (#22). Défaut : origines de développement. |
 | `KARTIER_ADMIN_EMAIL`, `KARTIER_ADMIN_MOT_DE_PASSE` | non, les deux ensemble | Amorçage de l'administrateur (ci-dessous). Une seule des deux, ou un mot de passe de moins de 12 caractères, refuse le démarrage. |
 | `KARTIER_KYC_REPERTOIRE` | **oui** | Chemin **absolu** du répertoire des pièces d'identité (#8), hors de tout dossier servi par un serveur web. Créé au démarrage s'il manque. Absent, relatif, non inscriptible ou désignant un fichier : l'application **refuse de démarrer**. Voir [Pièces d'identité](#pièces-didentité-kyc-8). |
-| `KARTIER_KYC_CLE_CHIFFREMENT` | **oui** | Clé AES-256 de chiffrement des pièces d'identité, encodée en base64 (exactement 32 octets). Générer avec `openssl rand -base64 32`. Absente ou invalide : l'application **refuse de démarrer**. **La perdre rend toutes les pièces stockées illisibles.** |
+| `KARTIER_KYC_CLE_CHIFFREMENT` | **oui** | Clé maîtresse AES-256 des fichiers privés, encodée en base64 (exactement 32 octets). Générer avec `openssl rand -base64 32`. Elle chiffre les pièces d'identité ; la clé des messages vocaux en est dérivée (#12). Absente ou invalide : l'application **refuse de démarrer**. **La perdre rend toutes les pièces et tous les messages vocaux stockés illisibles.** |
+| `KARTIER_AUDIO_REPERTOIRE` | non | Chemin **absolu** du répertoire des messages vocaux (#12). Défaut : le sous-répertoire `messages-vocaux` de `KARTIER_KYC_REPERTOIRE`, donc sur le même volume persistant, sans rien configurer de plus. Relatif : l'application **refuse de démarrer**. Voir [Messages vocaux](#messages-vocaux-12). |
 | `KARTIER_SUIVI_PURGE_INTERVALLE`, `KARTIER_SUIVI_PURGE_DELAI_INITIAL` | non | Durées ISO-8601 (défaut `PT5M` chacune) de la purge des positions GPS expirées (#11) : intervalle entre deux purges, et délai avant la première. Voir [Suivi GPS](#suivi-gps-du-prestataire-11). |
 
 Exemple en local (PowerShell) :
@@ -26,7 +27,7 @@ $env:KARTIER_KYC_CLE_CHIFFREMENT = "<sortie de openssl rand -base64 32>"
 mvn spring-boot:run
 ```
 
-Les tests n'ont besoin d'aucune de ces deux variables KYC : `ConfigurationKycDeTest` (code de test, absent du jar) fournit un répertoire temporaire et une clé tirée au hasard.
+Les tests n'ont besoin d'aucune de ces deux variables KYC : `ConfigurationKycDeTest` (code de test, absent du jar) fournit un répertoire temporaire et une clé tirée au hasard. Les messages vocaux des tests vont dans son sous-répertoire `messages-vocaux`.
 
 ## Pièces d'identité (KYC, #8)
 
@@ -43,6 +44,24 @@ Les prestataires envoient leur CNI par `POST /api/v1/prestataires/kyc/submit` (m
 | Sauvegarde | Sauvegarder le répertoire **et** la clé, **séparément** : la clé dans le gestionnaire de secrets, jamais à côté des fichiers. |
 
 Limites connues : pas de rotation de clé (l'octet de version du format la prévoit) ; un arrêt brutal entre l'écriture du fichier et la validation de la transaction peut laisser un fichier orphelin (chiffré, référencé par aucun dossier) ; aucune durée de conservation n'est encore appliquée aux pièces refusées ou validées.
+
+## Messages vocaux (#12)
+
+Un participant d'une conversation envoie un message vocal par `POST /api/v1/messages/audio` (multipart : champ `conversationId`, partie `audio`) ; les participants l'écoutent par `GET /api/v1/messages/audio/{id du message}`. Le format et la durée sont déterminés par le serveur, jamais par le nom du fichier, le `Content-Type` annoncé ni une durée déclarée par le client.
+
+| Sujet | Règle |
+|---|---|
+| Formats | M4A (conteneur MPEG-4, pistes audio AAC uniquement, non fragmenté), Ogg (codec Opus uniquement), MP3 (MPEG-1/2/2.5 Layer III). Reconnus aux octets, puis analysés en entier. |
+| Taille | 2 Mio au plus par fichier. Une requête d'envoi annoncée au-delà de 2 Mio + 64 Kio est refusée (413) avant toute lecture du corps ; la limite multipart globale (6 Mo, pour les pièces d'identité) borne les envois de taille inconnue. |
+| Durée | Mesurée par le serveur dans le fichier : trames MP3, paquets Opus (moins le pré-saut), tables de temps et en-têtes MPEG-4 (la plus longue). 60 s annoncées aux clients ; refus au-delà de 60,5 s mesurées (remplissage des encodeurs et arrêt du minuteur : un enregistrement de 60 s mesure 60,01 à 60,27 s selon l'encodeur). |
+| Emplacement | `KARTIER_AUDIO_REPERTOIRE`, ou à défaut `KARTIER_KYC_REPERTOIRE/messages-vocaux`. Même règles que les pièces d'identité : jamais servi par un serveur frontal, volume persistant en conteneur, `rwx------` / `rw-------` sur Linux. |
+| Noms | Un fichier par message, nommé par un UUID aléatoire, sans extension. La base ne garde que cette clé (`messages.cle_audio`), le format et la durée, jamais une URL. L'API désigne un message vocal par l'identifiant du message, jamais par la clé. |
+| Chiffrement | AES-256-GCM, comme les pièces d'identité, avec une clé **dérivée** de `KARTIER_KYC_CLE_CHIFFREMENT` par HKDF-SHA256 (contexte `kartier/messages-vocaux/aes-256-gcm/v1`) : un fichier d'un coffre ne se déchiffre pas dans l'autre. |
+| Écoute | Participants de la conversation seulement (403 identique pour un message inexistant ou d'autrui). Flux avec le type réel, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Content-Security-Policy: default-src 'none'; sandbox`. Requêtes `Range` acceptées (206 ; 416 hors du fichier). |
+| Transactions | Le fichier est écrit dans la transaction de l'envoi : si l'enregistrement du message échoue, il est effacé. |
+| Sauvegarde | Sauvegarder le répertoire des messages vocaux avec celui des pièces, et la clé maîtresse à part (gestionnaire de secrets). |
+
+Limites connues : un fichier est déchiffré en entier en mémoire à chaque lecture (2 Mio au plus) avant d'être servi ; aucune suppression de message vocal n'existe encore, et la suppression d'un compte en base (cascade sur `messages`) laisse ses fichiers sur le disque ; un arrêt brutal entre l'écriture du fichier et la validation peut laisser un fichier orphelin ; aucune durée de conservation n'est appliquée.
 
 ## Suivi GPS du prestataire (#11)
 

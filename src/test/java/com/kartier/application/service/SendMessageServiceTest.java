@@ -1,10 +1,12 @@
 package com.kartier.application.service;
 
+import com.kartier.application.fake.HorlogeDeTest;
 import com.kartier.application.fake.InMemoryConversationStore;
 import com.kartier.application.port.in.SendMessageUseCase.Command;
 import com.kartier.domain.exception.AccesConversationRefuseException;
 import com.kartier.domain.model.Conversation;
 import com.kartier.domain.model.Message;
+import com.kartier.domain.model.TypeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ class SendMessageServiceTest {
     private static final UUID CONVERSATION = UUID.randomUUID();
     private static final UUID AUTEUR = UUID.randomUUID();
     private static final UUID PRESTATAIRE = UUID.randomUUID();
+    private static final LocalDateTime MAINTENANT = LocalDateTime.of(2026, 12, 25, 10, 15, 30, 123_456_789);
 
     private InMemoryConversationStore conversations;
     private SendMessageService service;
@@ -27,7 +30,7 @@ class SendMessageServiceTest {
     @BeforeEach
     void setUp() {
         conversations = new InMemoryConversationStore();
-        service = new SendMessageService(conversations);
+        service = new SendMessageService(conversations, new HorlogeDeTest(MAINTENANT));
         conversations.existe(Conversation.builder().id(CONVERSATION).clientId(AUTEUR).prestataireId(PRESTATAIRE)
             .createdAt(LocalDateTime.of(2026, 3, 1, 9, 0)).build());
     }
@@ -46,6 +49,16 @@ class SendMessageServiceTest {
         assertThat(envoye.getAuteurNom()).isEqualTo("Awa Cliente");
         assertThat(envoye.getContenu()).isEqualTo("Bonjour, êtes-vous disponible ?");
         assertThat(envoye.isLu()).isFalse();
+        assertThat(envoye.getType()).isEqualTo(TypeMessage.TEXT);
+        assertThat(envoye.getAudio()).isNull();
+    }
+
+    @Test
+    @DisplayName("daté par l'horloge de l'application, à la microseconde : la réponse et la diffusion portent la date (#45)")
+    void date() {
+        Message envoye = service.execute(new Command(CONVERSATION, AUTEUR, "Bonjour"));
+
+        assertThat(envoye.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 25, 10, 15, 30, 123_456_000));
     }
 
     @Test
