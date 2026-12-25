@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Table {@code positions_suivi} (V16) : au plus une ligne par demande, la dernière position reçue. Lue par JPA,
+ * Table {@code positions_suivi} (V18) : au plus une ligne par demande, la dernière position reçue. Lue par JPA,
  * écrite uniquement par les requêtes de {@code PositionSuiviJpaRepository} (upsert atomique, effacements). La date
  * vient de l'horloge de l'application, pas d'un {@code @CreationTimestamp}.
  */

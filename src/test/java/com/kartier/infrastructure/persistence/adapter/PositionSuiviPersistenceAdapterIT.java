@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@code PositionSuiviPersistenceAdapter} sur PostgreSQL réel, migrations Flyway jouées (V16 comprise). Ce qu'un faux
+ * {@code PositionSuiviPersistenceAdapter} sur PostgreSQL réel, migrations Flyway jouées (V18 comprise). Ce qu'un faux
  * ne peut pas prouver : une seule ligne par demande même sous écritures concurrentes (upsert), la purge bornée à la
  * microseconde, les contraintes {@code CHECK} de la table (défense en profondeur derrière {@link GeoLocation}),
  * l'effacement de la position avec sa demande, et l'exigence d'une transaction pour écrire.
@@ -159,7 +159,7 @@ class PositionSuiviPersistenceAdapterIT extends AvecPostgresReel {
         "NaN, 0",
         "0, Infinity",
     })
-    @DisplayName("la base refuse elle aussi une position hors bornes ou non finie (contraintes CHECK de V16)")
+    @DisplayName("la base refuse elle aussi une position hors bornes ou non finie (contraintes CHECK de V18)")
     void contraintesDeLaBase(String latitude, String longitude) {
         assertThatThrownBy(() -> jdbc.update(
             "INSERT INTO positions_suivi (demande_id, latitude, longitude, recue_le) "

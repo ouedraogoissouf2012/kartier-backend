@@ -50,7 +50,7 @@ Le prestataire d'une demande `EN_COURS` publie sa position (`POST /api/v1/tracki
 
 | Sujet | Règle |
 |---|---|
-| Ce qui est stocké | Table `positions_suivi` (V16) : **une ligne par demande**, la dernière position reçue (latitude, longitude, instant de réception par le serveur). Ni trajet, ni identité du prestataire, ni précision ou horodatage du téléphone. |
+| Ce qui est stocké | Table `positions_suivi` (V18) : **une ligne par demande**, la dernière position reçue (latitude, longitude, instant de réception par le serveur). Ni trajet, ni identité du prestataire, ni précision ou horodatage du téléphone. |
 | Durée | **4 h** après réception (`PositionSuivi.DUREE_CONSERVATION`). Une position expirée n'est plus jamais renvoyée ; la purge planifiée l'efface ensuite de la base (au plus `KARTIER_SUIVI_PURGE_INTERVALLE` plus tard). |
 | Fin d'intervention | Dès que la demande quitte `EN_COURS` (terminée), sa position est **effacée dans la même transaction**. Elle disparaît aussi avec la demande (`ON DELETE CASCADE`). |
 | Qui voit | Seul le **client** de la demande (abonnement STOMP et lecture). Ni un tiers, ni le prestataire lui-même : un jeton de prestataire volé ne permet pas de le pister. |

@@ -57,7 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Cycle de vie d'une position de suivi (#11) sur l'application complète : vrais jetons, filtre de sécurité,
- * contrôleurs, use cases, adapter JPA, PostgreSQL migré par Flyway (V16). Ce qui est prouvé ici : la conservation de
+ * contrôleurs, use cases, adapter JPA, PostgreSQL migré par Flyway (V18). Ce qui est prouvé ici : la conservation de
  * 4 h (en lecture, puis par la purge planifiée), l'effacement immédiat à la clôture de la demande — y compris quand
  * une publication et la clôture sont réellement concurrentes —, et les refus, sans rien écrire.
  */
