@@ -43,8 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Recherche classée (#13) sur l'application complète : vrai jeton JWT, filtre de sécurité, contrôleur, use case,
  * adapters JPA, PostgreSQL migré par Flyway. Profils contrastés, scores calculés à la main, cohérence avec le Trust
- * Score publié, et nombre de requêtes SQL d'une recherche mesuré par les statistiques d'Hibernate : constant,
- * indépendant du nombre de résultats.
+ * Score publié (litiges compris), et nombre de requêtes SQL d'une recherche mesuré par les statistiques d'Hibernate :
+ * constant, indépendant du nombre de résultats.
  *
  * <p>Chaque test place ses quartiers sur un méridien, à k km d'un centre tiré au hasard ({@code k / 6371} radian) :
  * la distance publiée vaut k km aux arrondis près, et la base partagée des {@code *IT} n'interfère pas.
@@ -152,19 +152,31 @@ class RechercheClasseeParcoursIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("le Trust Score de la recherche est celui de GET /prestataires/{id}/trust-score, pour chaque résultat")
+    @DisplayName("le Trust Score de la recherche est celui de GET /prestataires/{id}/trust-score, litiges (#9) compris, pour chaque résultat")
     void memeTrustScoreQueLaLectureUnitaire() throws Exception {
+        UUID admin = utilisateur(UserRole.ADMIN, null, false);
+        // Notes 4 × 4, 8 terminées sur 9 clôturées, vérifié, litiges 3/4 (3 propres au délai écoulé, 1 perdu) : 83.
         UUID a = prestataire(1, true);
         historique(a, 4, 4);
         demande(utilisateur(UserRole.CLIENT, null, false), a, "ANNULEE");
+        for (int i = 0; i < 3; i++) {
+            demande(utilisateur(UserRole.CLIENT, null, false), a, "TERMINEE", MAINTENANT.minusDays(10));
+        }
+        UUID perdue = demande(utilisateur(UserRole.CLIENT, null, false), a, "TERMINEE", MAINTENANT.minusDays(10));
+        litigePerdu(perdue, admin);
+        // Notes 2 × 5, 8 terminées, non vérifié, 3 prestations propres au délai écoulé : 56.
         UUID b = prestataire(2, false);
         historique(b, 2, 5);
+        for (int i = 0; i < 3; i++) {
+            demande(utilisateur(UserRole.CLIENT, null, false), b, "TERMINEE", MAINTENANT.minusDays(10));
+        }
         service(a);
         service(b);
 
         JsonNode resultats = rechercher(5.0);
 
         assertThat(resultats).hasSize(2);
+        assertThat(resultats.findValues("trustScore")).extracting(JsonNode::asInt).containsExactlyInAnyOrder(83, 56);
         for (JsonNode resultat : resultats) {
             String prestataire = resultat.get("prestataireId").asText();
             JsonNode trust = json.readTree(mvc.perform(get("/api/v1/prestataires/{id}/trust-score", prestataire)
@@ -176,7 +188,7 @@ class RechercheClasseeParcoursIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("nombre de requêtes SQL constant : 4 pour 3 résultats comme pour 30, quel que soit l'historique de chacun")
+    @DisplayName("nombre de requêtes SQL constant : 5 pour 3 résultats comme pour 30, quel que soit l'historique de chacun")
     void nombreDeRequetesConstant() throws Exception {
         for (int i = 0; i < 3; i++) {
             UUID prestataire = prestataire(0.5 * i, true);
@@ -195,8 +207,8 @@ class RechercheClasseeParcoursIT extends AvecPostgresReel {
         }
         long pourTrente = requetesDUneRecherche(30);
 
-        assertThat(pourTrois).isEqualTo(4);
-        assertThat(pourTrente).isEqualTo(4);
+        assertThat(pourTrois).isEqualTo(5);
+        assertThat(pourTrente).isEqualTo(5);
     }
 
     @Test
@@ -287,10 +299,27 @@ class RechercheClasseeParcoursIT extends AvecPostgresReel {
     }
 
     private UUID demande(UUID clientId, UUID prestataire, String statut) {
+        return demande(clientId, prestataire, statut, MAINTENANT.minusDays(3));
+    }
+
+    /** Demande mise à jour (close, si elle est terminée) à {@code majLe}. */
+    private UUID demande(UUID clientId, UUID prestataire, String statut, LocalDateTime majLe) {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO demandes (id, client_id, prestataire_id, categorie, titre, statut, updated_at) "
-            + "VALUES (?, ?, ?, 'PLOMBERIE', 'Fuite', ?, ?)", id, clientId, prestataire, statut, MAINTENANT.minusDays(3));
+        jdbc.update("INSERT INTO demandes (id, client_id, prestataire_id, categorie, titre, statut, created_at, updated_at) "
+            + "VALUES (?, ?, ?, 'PLOMBERIE', 'Fuite', ?, ?, ?)", id, clientId, prestataire, statut, majLe.minusDays(3), majLe);
         return id;
+    }
+
+    /** Litige du client de la demande, tranché en sa faveur (le prestataire perd tout). */
+    private void litigePerdu(UUID demande, UUID admin) {
+        jdbc.update("""
+            INSERT INTO disputes (demande_id, auteur_id, role_auteur, motif, description, statut, ouvert_le,
+                                  mediation_le, mediation_demandee_par, clos_le,
+                                  en_faveur_de, part_prestataire_pourcent, motivation, decide_par)
+            SELECT d.id, d.client_id, 'CLIENT', 'PRESTATION_NON_CONFORME', 'Le chauffe-eau fuit toujours.', 'RESOLVED', ?,
+                   ?, 'DEFENDEUR', ?, 'CLIENT', 0, 'Décision motivée par les pièces du dossier.', ?
+            FROM demandes d WHERE d.id = ?
+            """, MAINTENANT.minusDays(9), MAINTENANT.minusDays(8), MAINTENANT.minusDays(7), admin, demande);
     }
 
     /** Note de {@code evaluateur} (par défaut : le client de la demande) à {@code evalue}. */

@@ -2,6 +2,7 @@ package com.kartier.infrastructure.persistence.adapter;
 
 import com.kartier.domain.model.matching.ActiviteDemandes;
 import com.kartier.domain.model.trustscore.BilanDemandes;
+import com.kartier.domain.model.trustscore.BilanLitiges;
 import com.kartier.domain.model.trustscore.StatistiquesEvaluations;
 import com.kartier.support.AvecPostgresReel;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,13 +28,13 @@ import static org.assertj.core.api.Assertions.entry;
 
 /**
  * Sources du score de matching lues par lot (#13), sur PostgreSQL réel : chaque agrégat est rattaché à son prestataire,
- * le filtre de révélation (#7) tient à la microseconde près, et le lot rend exactement ce que la lecture unitaire du
- * Trust Score (#6) rend pour chacun.
+ * le filtre de révélation (#7) et la limite de clôture des litiges (#9) tiennent à la microseconde près, et le lot rend
+ * exactement ce que la lecture unitaire du Trust Score (#6) rend pour chacun.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({StatistiquesEvaluationsPersistenceAdapter.class, ActiviteDemandesPersistenceAdapter.class,
-    CollaborationsPersistenceAdapter.class, BilanDemandesPersistenceAdapter.class})
+    CollaborationsPersistenceAdapter.class, BilanDemandesPersistenceAdapter.class, BilanLitigesPersistenceAdapter.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SourcesMatchingParLotIT extends AvecPostgresReel {
 
@@ -50,6 +51,9 @@ class SourcesMatchingParLotIT extends AvecPostgresReel {
 
     @Autowired
     private BilanDemandesPersistenceAdapter bilans;
+
+    @Autowired
+    private BilanLitigesPersistenceAdapter litiges;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -143,6 +147,64 @@ class SourcesMatchingParLotIT extends AvecPostgresReel {
             p3, 0L));
     }
 
+    @Test
+    @DisplayName("litiges par lot (#9) : chaque bilan à son prestataire, limite incluse ; identique à la lecture unitaire du Trust Score")
+    void litigesParLot() {
+        UUID admin = utilisateur("ADMIN");
+        UUID client = utilisateur("CLIENT");
+        LocalDateTime limite = T.minusDays(7);
+        // p1 : 3 propres, 1 perdue (100), 1 partagée à 40 % (60 perdus), 1 au litige retiré (propre) ; exclues : close
+        // depuis moins de 7 jours, litige encore ouvert.
+        for (int i = 0; i < 3; i++) {
+            demande(p1, client, "TERMINEE", T.minusDays(8));
+        }
+        tranche(demande(p1, client, "TERMINEE", T.minusDays(8)), client, admin, "CLIENT", 0);
+        tranche(demande(p1, client, "EN_COURS", T.minusDays(20)), client, admin, "PARTAGE", 40);
+        retire(demande(p1, client, "TERMINEE", T.minusDays(8)), client);
+        demande(p1, client, "TERMINEE", T.minusDays(2));
+        ouvert(demande(p1, client, "TERMINEE", T.minusDays(8)), client);
+        // p2 : close à la limite (compte), une microseconde après (ne compte pas), un litige gagné (0 perdu).
+        demande(p2, client, "TERMINEE", limite);
+        demande(p2, client, "TERMINEE", limite.plusNanos(1_000));
+        tranche(demande(p2, client, "TERMINEE", T.minusDays(9)), client, admin, "PRESTATAIRE", 100);
+
+        assertThat(litiges.loadPourPrestataires(lot, limite)).containsExactlyInAnyOrderEntriesOf(Map.of(
+            p1, new BilanLitiges(6, 160),
+            p2, new BilanLitiges(2, 0),
+            p3, new BilanLitiges(0, 0)));
+        for (LocalDateTime instant : List.of(limite, limite.plusNanos(1_000), T)) {
+            for (UUID prestataire : lot) {
+                assertThat(litiges.loadPourPrestataires(lot, instant).get(prestataire))
+                    .as("lot et lecture unitaire du Trust Score pour %s à %s", prestataire, instant)
+                    .isEqualTo(litiges.loadPourPrestataire(prestataire, instant));
+            }
+        }
+    }
+
+    private void ouvert(UUID demande, UUID auteur) {
+        jdbc.update("""
+            INSERT INTO disputes (demande_id, auteur_id, role_auteur, motif, description, statut, ouvert_le)
+            VALUES (?, ?, 'CLIENT', 'PRESTATION_NON_CONFORME', 'Le chauffe-eau fuit toujours.', 'OPEN', ?)
+            """, demande, auteur, T.minusDays(6));
+    }
+
+    private void retire(UUID demande, UUID auteur) {
+        jdbc.update("""
+            INSERT INTO disputes (demande_id, auteur_id, role_auteur, motif, description, statut, ouvert_le, clos_le)
+            VALUES (?, ?, 'CLIENT', 'PRESTATION_NON_CONFORME', 'Le chauffe-eau fuit toujours.', 'CLOSED', ?, ?)
+            """, demande, auteur, T.minusDays(6), T.minusDays(6).plusHours(1));
+    }
+
+    private void tranche(UUID demande, UUID auteur, UUID admin, String enFaveurDe, int partPrestataire) {
+        jdbc.update("""
+            INSERT INTO disputes (demande_id, auteur_id, role_auteur, motif, description, statut, ouvert_le,
+                                  mediation_le, mediation_demandee_par, clos_le,
+                                  en_faveur_de, part_prestataire_pourcent, motivation, decide_par)
+            VALUES (?, ?, 'CLIENT', 'PRESTATION_NON_CONFORME', 'Le chauffe-eau fuit toujours.', 'RESOLVED', ?,
+                    ?, 'DEFENDEUR', ?, ?, ?, 'Décision motivée par les pièces du dossier.', ?)
+            """, demande, auteur, T.minusDays(6), T.minusDays(5), T.minusDays(4), enFaveurDe, partPrestataire, admin);
+    }
+
     private UUID utilisateur(String role) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, nom, email, password, role) VALUES (?, ?, ?, '!aucune-connexion', ?)",
@@ -157,9 +219,14 @@ class SourcesMatchingParLotIT extends AvecPostgresReel {
     }
 
     private UUID demande(UUID prestataire, UUID client, String statut) {
+        return demande(prestataire, client, statut, T.minusDays(2));
+    }
+
+    /** Demande mise à jour (close, si elle est terminée) à {@code majLe}. */
+    private UUID demande(UUID prestataire, UUID client, String statut, LocalDateTime majLe) {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO demandes (id, client_id, prestataire_id, categorie, titre, statut, updated_at) "
-            + "VALUES (?, ?, ?, 'PLOMBERIE', 'Fuite', ?, ?)", id, client, prestataire, statut, T.minusDays(2));
+        jdbc.update("INSERT INTO demandes (id, client_id, prestataire_id, categorie, titre, statut, created_at, updated_at) "
+            + "VALUES (?, ?, ?, 'PLOMBERIE', 'Fuite', ?, ?, ?)", id, client, prestataire, statut, majLe.minusDays(3), majLe);
         return id;
     }
 

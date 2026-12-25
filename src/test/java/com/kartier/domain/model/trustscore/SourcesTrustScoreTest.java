@@ -67,4 +67,35 @@ class SourcesTrustScoreTest {
                 .isInstanceOf(IllegalArgumentException.class);
         }
     }
+
+    @Nested
+    @DisplayName("BilanLitiges")
+    class Litiges {
+
+        @ParameterizedTest(name = "{0} prestation(s), pertes {1} : accepté")
+        @CsvSource({
+            "0, 0",
+            "1, 0",
+            "1, 100",
+            "3, 150",
+        })
+        @DisplayName("les pertes, en centièmes de litige, vont de 0 à 100 × prestations")
+        void coherents(long prestations, long pertes) {
+            assertThatCode(() -> new BilanLitiges(prestations, pertes)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "{0} prestation(s), pertes {1} : refusé")
+        @CsvSource({
+            "-1, 0",
+            "1,  -1",
+            "0,  1",
+            "1,  101",
+            "2,  201",
+        })
+        @DisplayName("compteur négatif, ou plus d'un litige perdu par prestation : refusés")
+        void incoherents(long prestations, long pertes) {
+            assertThatThrownBy(() -> new BilanLitiges(prestations, pertes))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
 }

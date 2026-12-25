@@ -2,6 +2,7 @@ package com.kartier.application.service;
 
 import com.kartier.application.port.in.ComputeMatchingScoreUseCase;
 import com.kartier.application.port.out.LoadActiviteDemandesPort;
+import com.kartier.application.port.out.LoadBilanLitigesParLotPort;
 import com.kartier.application.port.out.LoadCollaborationsPort;
 import com.kartier.application.port.out.LoadServicePort;
 import com.kartier.application.port.out.LoadStatistiquesEvaluationsParLotPort;
@@ -11,6 +12,7 @@ import com.kartier.domain.model.matching.ClassementMatching;
 import com.kartier.domain.model.matching.CriteresMatching;
 import com.kartier.domain.model.matching.RayonRecherche;
 import com.kartier.domain.model.matching.ServiceClasse;
+import com.kartier.domain.model.trustscore.BilanLitiges;
 import com.kartier.domain.model.trustscore.CalculTrustScore;
 import com.kartier.domain.model.trustscore.DonneesTrustScore;
 import com.kartier.domain.model.trustscore.StatistiquesEvaluations;
@@ -37,9 +39,11 @@ import java.util.UUID;
  *   <li>les candidats du rayon ({@link LoadServicePort}), avec la distance et la vérification de chaque prestataire ;</li>
  *   <li>les évaluations reçues et déjà révélées (#7) de tous leurs prestataires, en un lot ;</li>
  *   <li>leurs demandes par statut (complétion du Trust Score, charge en cours), en un lot ;</li>
+ *   <li>leurs litiges (#9), à la même limite de clôture que le Trust Score unitaire, en un lot ;</li>
  *   <li>leurs collaborations réussies avec le client qui cherche, en un lot.</li>
  * </ol>
- * Quatre requêtes en tout, une seule s'il n'y a aucun candidat.
+ * Cinq requêtes en tout, une seule s'il n'y a aucun candidat. Le Trust Score de chaque prestataire est tiré des mêmes
+ * données que celui de {@code GET /prestataires/{id}/trust-score} ({@link DonneesTrustScore}) : il lui est identique.
  *
  * <h2>Candidats : les {@value #CANDIDATS_MAX} plus proches, puis les 50 meilleurs scores</h2>
  * Le score est calculé sur tous les candidats du rayon, dans la limite des {@value #CANDIDATS_MAX} plus proches, et
@@ -60,17 +64,20 @@ public class ComputeMatchingScoreService implements ComputeMatchingScoreUseCase 
     private final LoadServicePort loadServicePort;
     private final LoadStatistiquesEvaluationsParLotPort loadStatistiquesEvaluationsParLotPort;
     private final LoadActiviteDemandesPort loadActiviteDemandesPort;
+    private final LoadBilanLitigesParLotPort loadBilanLitigesParLotPort;
     private final LoadCollaborationsPort loadCollaborationsPort;
     private final Clock horloge;
 
     public ComputeMatchingScoreService(LoadServicePort loadServicePort,
                                        LoadStatistiquesEvaluationsParLotPort loadStatistiquesEvaluationsParLotPort,
                                        LoadActiviteDemandesPort loadActiviteDemandesPort,
+                                       LoadBilanLitigesParLotPort loadBilanLitigesParLotPort,
                                        LoadCollaborationsPort loadCollaborationsPort,
                                        Clock horloge) {
         this.loadServicePort = loadServicePort;
         this.loadStatistiquesEvaluationsParLotPort = loadStatistiquesEvaluationsParLotPort;
         this.loadActiviteDemandesPort = loadActiviteDemandesPort;
+        this.loadBilanLitigesParLotPort = loadBilanLitigesParLotPort;
         this.loadCollaborationsPort = loadCollaborationsPort;
         this.horloge = horloge;
     }
@@ -92,6 +99,8 @@ public class ComputeMatchingScoreService implements ComputeMatchingScoreUseCase 
         Map<UUID, StatistiquesEvaluations> evaluations =
             loadStatistiquesEvaluationsParLotPort.loadReveleesRecuesParLot(prestataires, maintenant);
         Map<UUID, ActiviteDemandes> activites = loadActiviteDemandesPort.loadPourPrestataires(prestataires);
+        Map<UUID, BilanLitiges> litiges = loadBilanLitigesParLotPort.loadPourPrestataires(prestataires,
+            DonneesTrustScore.clotureLitigesAuPlusTard(maintenant));
         Map<UUID, Long> collaborations = loadCollaborationsPort.compterReussies(query.clientId(), prestataires);
 
         Map<UUID, TrustScore> trustScores = new HashMap<>();
@@ -99,8 +108,8 @@ public class ComputeMatchingScoreService implements ComputeMatchingScoreUseCase 
             UUID prestataire = candidat.getPrestataireId();
             ActiviteDemandes activite = exiger(activites, prestataire, "demandes");
             TrustScore trustScore = trustScores.computeIfAbsent(prestataire, id -> CalculTrustScore.calculer(
-                new DonneesTrustScore(exiger(evaluations, id, "évaluations"), activite.bilan(), candidat.isPrestataireVerifie())
-                    .mesures()));
+                new DonneesTrustScore(exiger(evaluations, id, "évaluations"), activite.bilan(), candidat.isPrestataireVerifie(),
+                    exiger(litiges, id, "litiges")).mesures()));
             return ServiceClasse.noter(candidat, new CriteresMatching(candidat.getDistanceKm(), rayon, trustScore,
                 activite.enCours(), exiger(collaborations, prestataire, "collaborations")));
         }).toList();

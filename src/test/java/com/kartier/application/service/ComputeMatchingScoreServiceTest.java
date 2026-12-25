@@ -1,11 +1,14 @@
 package com.kartier.application.service;
 
 import com.kartier.application.fake.HorlogeDeTest;
+import com.kartier.application.fake.InMemoryBilanLitiges;
 import com.kartier.application.fake.InMemoryCandidatsServices;
 import com.kartier.application.fake.InMemoryCollaborations;
 import com.kartier.application.fake.InMemoryDemandeStore;
+import com.kartier.application.fake.InMemoryLitigeStore;
 import com.kartier.application.fake.InMemoryProfileStore;
 import com.kartier.application.fake.InMemoryUserStore;
+import com.kartier.application.fake.Litiges;
 import com.kartier.application.fake.Utilisateurs;
 import com.kartier.application.port.in.ComputeMatchingScoreUseCase.Query;
 import com.kartier.domain.exception.CoordonneesInvalidesException;
@@ -15,6 +18,8 @@ import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Evaluation;
 import com.kartier.domain.model.ServiceOffert;
 import com.kartier.domain.model.StatutDemande;
+import com.kartier.domain.model.litige.BeneficiaireDecision;
+import com.kartier.domain.model.litige.Litige;
 import com.kartier.domain.model.matching.ResultatMetriqueMatching;
 import com.kartier.domain.model.matching.ServiceClasse;
 import com.kartier.domain.model.matching.StatutMetriqueMatching;
@@ -58,6 +63,8 @@ class ComputeMatchingScoreServiceTest {
     private InMemoryCandidatsServices candidats;
     private InMemoryProfileStore evaluations;
     private InMemoryDemandeStore demandes;
+    private InMemoryLitigeStore litiges;
+    private InMemoryBilanLitiges bilanLitiges;
     private InMemoryCollaborations collaborations;
     private HorlogeDeTest horloge;
     private ComputeMatchingScoreService service;
@@ -69,7 +76,9 @@ class ComputeMatchingScoreServiceTest {
         demandes = new InMemoryDemandeStore();
         collaborations = new InMemoryCollaborations(demandes, evaluations);
         horloge = new HorlogeDeTest(MAINTENANT);
-        service = new ComputeMatchingScoreService(candidats, evaluations, demandes, collaborations, horloge);
+        litiges = new InMemoryLitigeStore();
+        bilanLitiges = new InMemoryBilanLitiges(demandes, litiges);
+        service = new ComputeMatchingScoreService(candidats, evaluations, demandes, bilanLitiges, collaborations, horloge);
     }
 
     @Test
@@ -119,25 +128,46 @@ class ComputeMatchingScoreServiceTest {
     }
 
     @Test
-    @DisplayName("le trust du classement est celui de GET /prestataires/{id}/trust-score, pour chaque prestataire")
+    @DisplayName("le trust du classement est celui de GET /prestataires/{id}/trust-score, litiges (#9) compris, pour chaque prestataire")
     void memeTrustQueLeTrustScore() {
         InMemoryUserStore users = new InMemoryUserStore();
-        ComputeTrustScoreService trustScore = new ComputeTrustScoreService(users, evaluations, demandes, horloge);
-        UUID bon = prestataire("11111111-0000-0000-0000-000000000001");
-        historique(bon, 4, 4);
-        demande(AUTRE_CLIENT, bon, StatutDemande.ANNULEE);
-        users.existe(Utilisateurs.prestataire(bon));
-        service("aaaaaaaa-0000-0000-0000-000000000001", bon, 1.0, true);
+        ComputeTrustScoreService trustScore = new ComputeTrustScoreService(users, evaluations, demandes, bilanLitiges, horloge);
+        // Notes 4, 4, 4, 4 (3/4) ; 8 terminées, 1 annulée (8/9) ; vérifié ; litiges : 3 prestations propres au délai
+        // écoulé et 1 litige perdu, (400 − 100) / 400 = 3/4. 100 × (22,5 + 25 × 8/9 + 15 + 15 × 3/4) / 85 = 83,5 → 83
+        // (85 si les litiges étaient ignorés).
+        UUID perdant = prestataire("11111111-0000-0000-0000-000000000001");
+        historique(perdant, 4, 4);
+        demande(AUTRE_CLIENT, perdant, StatutDemande.ANNULEE);
+        for (int i = 0; i < 3; i++) {
+            demande(AUTRE_CLIENT, perdant, StatutDemande.TERMINEE, MAINTENANT.minusDays(8));
+        }
+        trancher(litigeDuClient(demande(AUTRE_CLIENT, perdant, StatutDemande.TERMINEE, MAINTENANT.minusDays(8))),
+            BeneficiaireDecision.CLIENT, 0);
+        users.existe(Utilisateurs.prestataire(perdant));
+        service("aaaaaaaa-0000-0000-0000-000000000001", perdant, 1.0, true);
+        // Notes 2 × 5 (1/4) ; 8 terminées ; non vérifié ; 3 prestations propres au délai écoulé (1) :
+        // 100 × (7,5 + 25 + 0 + 15) / 85 = 55,9 → 56 (46 sans les litiges).
         UUID nonVerifie = prestataire("11111111-0000-0000-0000-000000000002");
         historique(nonVerifie, 2, 5);
+        for (int i = 0; i < 3; i++) {
+            demande(AUTRE_CLIENT, nonVerifie, StatutDemande.TERMINEE, MAINTENANT.minusDays(10));
+        }
         users.existe(Utilisateurs.prestataire(nonVerifie).toBuilder().verifie(false).build());
         service("aaaaaaaa-0000-0000-0000-000000000002", nonVerifie, 1.0, false);
+        // Un litige seulement ouvert ne compte pas : aucune prestation dont l'issue est connue, trust 100.
+        UUID signale = prestataire("11111111-0000-0000-0000-000000000003");
+        historique(signale, 5, 3);
+        litigeDuClient(demande(AUTRE_CLIENT, signale, StatutDemande.TERMINEE, MAINTENANT.minusDays(8)));
+        users.existe(Utilisateurs.prestataire(signale));
+        service("aaaaaaaa-0000-0000-0000-000000000003", signale, 1.0, true);
 
         List<ServiceClasse> resultats = rechercher(5.0);
 
-        assertThat(resultats).extracting(r -> r.service().getPrestataireId()).containsExactlyInAnyOrder(bon, nonVerifie);
+        assertThat(resultats).extracting(r -> r.service().getPrestataireId()).containsExactlyInAnyOrder(perdant, nonVerifie, signale);
+        assertThat(resultats).extracting(r -> r.criteres().trustScore().score()).containsExactlyInAnyOrder(83, 56, 100);
         for (ServiceClasse resultat : resultats) {
             int attendu = trustScore.execute(resultat.service().getPrestataireId()).score();
+            assertThat(resultat.criteres().trustScore()).isEqualTo(trustScore.execute(resultat.service().getPrestataireId()));
             assertThat(resultat.score().resultatDe(TRUST_SCORE).valeur()).isEqualTo(BigDecimal.valueOf(attendu).setScale(1));
         }
     }
@@ -158,6 +188,7 @@ class ComputeMatchingScoreServiceTest {
         assertThat(evaluations.lotsStatistiques()).singleElement()
             .isEqualTo(new InMemoryProfileStore.LotStatistiques(prestataires, MAINTENANT));
         assertThat(demandes.lotsActivite()).containsExactly(prestataires);
+        assertThat(bilanLitiges.lots()).containsExactly(new InMemoryBilanLitiges.Lot(prestataires, MAINTENANT.minusDays(7)));
         assertThat(collaborations.lots()).containsExactly(new InMemoryCollaborations.Lot(CLIENT, prestataires));
         assertThat(candidats.recherches()).hasSize(1);
     }
@@ -184,6 +215,7 @@ class ComputeMatchingScoreServiceTest {
 
         assertThat(evaluations.lotsStatistiques()).isEmpty();
         assertThat(demandes.lotsActivite()).isEmpty();
+        assertThat(bilanLitiges.lots()).isEmpty();
         assertThat(collaborations.lots()).isEmpty();
     }
 
@@ -300,7 +332,7 @@ class ComputeMatchingScoreServiceTest {
     void sourceIncomplete() {
         UUID prestataire = prestataire("11111111-0000-0000-0000-000000000001");
         service("aaaaaaaa-0000-0000-0000-000000000001", prestataire, 1.0, true);
-        ComputeMatchingScoreService incomplet = new ComputeMatchingScoreService(candidats, evaluations, demandes,
+        ComputeMatchingScoreService incomplet = new ComputeMatchingScoreService(candidats, evaluations, demandes, bilanLitiges,
             (client, prestataires) -> Map.of(), horloge);
 
         assertThatThrownBy(() -> incomplet.execute(new Query(CLIENT, LAT, LON, 5.0, null)))
@@ -342,6 +374,11 @@ class ComputeMatchingScoreServiceTest {
     }
 
     private UUID demande(UUID client, UUID prestataire, StatutDemande statut) {
+        return demande(client, prestataire, statut, MAINTENANT.minusDays(2));
+    }
+
+    /** Demande mise à jour (close, si elle est terminée) à {@code majLe}. */
+    private UUID demande(UUID client, UUID prestataire, StatutDemande statut, LocalDateTime majLe) {
         UUID id = UUID.randomUUID();
         demandes.existe(Demande.builder()
             .id(id)
@@ -350,10 +387,23 @@ class ComputeMatchingScoreServiceTest {
             .categorie(CategorieService.PLOMBERIE)
             .titre("Fuite")
             .statut(statut)
-            .createdAt(MAINTENANT.minusDays(5))
-            .updatedAt(MAINTENANT.minusDays(2))
+            .createdAt(majLe.minusDays(3))
+            .updatedAt(majLe)
             .build());
         return id;
+    }
+
+    /** Litige ouvert par le client de la demande, six jours avant {@link #MAINTENANT}. */
+    private Litige litigeDuClient(UUID demandeId) {
+        Demande demande = demandes.findById(demandeId).orElseThrow();
+        Litige ouvert = Litiges.ouvert(UUID.randomUUID(), demande, demande.getClientId(), MAINTENANT.minusDays(6));
+        litiges.existe(ouvert);
+        return ouvert;
+    }
+
+    private void trancher(Litige ouvert, BeneficiaireDecision enFaveurDe, int partPrestataire) {
+        litiges.modifieEnBase(Litiges.tranche(Litiges.enMediation(ouvert, MAINTENANT.minusDays(5)), enFaveurDe, partPrestataire,
+            UUID.fromString("adadadad-0000-0000-0000-000000000001"), MAINTENANT.minusDays(4)));
     }
 
     private void noteSur(UUID demande, UUID evaluateur, UUID evalue, int note, LocalDateTime revelation) {

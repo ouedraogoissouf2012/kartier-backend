@@ -1,5 +1,6 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.port.out.LoadAdministrateursPort;
 import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.SaveUserPort;
 import com.kartier.application.port.out.UpdateUserPort;
@@ -16,9 +17,9 @@ import java.util.UUID;
  * Implémentation en mémoire des ports de lecture, d'enregistrement et de mise à jour des utilisateurs
  * (substitut LSP de {@code UserPersistenceAdapter} et {@code ProfilePersistenceAdapter}).
  * Comme les adapters réels, {@link #save} attribue un identifiant aux nouveaux utilisateurs
- * et {@link #update} remplace l'utilisateur entier.
+ * et {@link #update} remplace l'utilisateur entier ; {@link #administrateursActifs} filtre le rôle et l'état du compte.
  */
-public class InMemoryUserStore implements LoadUserPort, SaveUserPort, UpdateUserPort {
+public class InMemoryUserStore implements LoadUserPort, SaveUserPort, UpdateUserPort, LoadAdministrateursPort {
 
     private final Map<UUID, User> users = new LinkedHashMap<>();
     private final List<User> enregistres = new ArrayList<>();
@@ -50,6 +51,11 @@ public class InMemoryUserStore implements LoadUserPort, SaveUserPort, UpdateUser
     @Override
     public List<User> findAll() {
         return List.copyOf(users.values());
+    }
+
+    @Override
+    public List<UUID> administrateursActifs() {
+        return users.values().stream().filter(User::isAdmin).filter(User::isActif).map(User::getId).toList();
     }
 
     @Override
