@@ -7,6 +7,7 @@ import com.kartier.application.port.in.UpdateDemandeStatutUseCase;
 import com.kartier.application.port.out.GenerateTokenPort;
 import com.kartier.bootstrap.planification.PurgePositionsSuivi;
 import com.kartier.domain.exception.ConflitSuiviException;
+import com.kartier.domain.exception.TransitionStatutInvalideException;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
@@ -107,7 +109,7 @@ class SuiviPositionParcoursIT extends AvecPostgresReel {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private List<ScheduledTaskHolder> planificateurs;
+    private ApplicationContext contexte;
 
     private Acteur client;
     private Acteur prestataire;
@@ -150,13 +152,14 @@ class SuiviPositionParcoursIT extends AvecPostgresReel {
     @DisplayName("la purge est planifiée dans l'application réelle : toutes les 5 minutes, jamais pendant les tests")
     void purgePlanifiee() throws NoSuchMethodException {
         Method purge = PurgePositionsSuivi.class.getMethod("purger");
-        List<ScheduledTask> taches = planificateurs.stream()
+        // Lus dans le contexte plutôt qu'injectés : sans planification, ce test échoue seul, avec un message clair.
+        List<ScheduledTask> taches = contexte.getBeansOfType(ScheduledTaskHolder.class).values().stream()
             .flatMap(planificateur -> planificateur.getScheduledTasks().stream())
             .filter(tache -> tache.getTask().getRunnable() instanceof ScheduledMethodRunnable methode
                 && methode.getMethod().equals(purge))
             .toList();
 
-        assertThat(taches).hasSize(1);
+        assertThat(taches).as("tâche planifiée PurgePositionsSuivi.purger enregistrée").hasSize(1);
         assertThat(taches.get(0).getTask()).isInstanceOfSatisfying(FixedDelayTask.class, tache -> {
             assertThat(tache.getIntervalDuration()).as("intervalle de application.yml").isEqualTo(Duration.ofMinutes(5));
             assertThat(tache.getInitialDelayDuration()).as("délai initial des tests : jamais pendant un test")
@@ -253,6 +256,21 @@ class SuiviPositionParcoursIT extends AvecPostgresReel {
 
         assertThat(echec).isInstanceOf(ConflitSuiviException.class);
         assertThat(receptions(demande)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("verrou de la demande : un client qui annule pendant que le prestataire accepte voit l'acceptation (409) au lieu de l'écraser")
+    void deuxChangementsDeStatutSimultanes() throws Exception {
+        UUID ouverte = demande("OUVERTE");
+
+        Throwable echec = concurrentes().jouer(
+            () -> updateDemandeStatut.execute(
+                new UpdateDemandeStatutUseCase.Command(ouverte, prestataire.id(), StatutDemande.EN_COURS)),
+            () -> updateDemandeStatut.execute(
+                new UpdateDemandeStatutUseCase.Command(ouverte, client.id(), StatutDemande.ANNULEE)));
+
+        assertThat(echec).isInstanceOf(TransitionStatutInvalideException.class);
+        assertThat(statut(ouverte)).isEqualTo("EN_COURS");
     }
 
     private TransactionsConcurrentes concurrentes() {

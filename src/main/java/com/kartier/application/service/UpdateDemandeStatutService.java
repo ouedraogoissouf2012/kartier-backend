@@ -19,8 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
  * appliquer, enregistrer, effacer la position du prestataire si le suivi s'arrête (#11), puis prévenir l'autre partie.
  *
  * <p>Le verrou sérialise ce changement avec une publication de position concurrente ({@code PublierPositionService}
- * verrouille la même demande) : sans lui, l'effacement pourrait passer avant l'écriture de la position et la laisser
- * sur une demande close. Il sérialise aussi deux changements de statut simultanés.
+ * verrouille la même demande) : la clôture voit la position déjà écrite et l'efface, ou la publication voit la demande
+ * close et est refusée, sans dépendre de l'ordre dans lequel l'adapter JPA envoie ses écritures. Il sérialise aussi
+ * deux changements de statut simultanés : le second voit le premier au lieu de l'écraser (client qui annule pendant
+ * que le prestataire accepte).
  */
 @Service
 @Transactional
