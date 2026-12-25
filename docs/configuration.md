@@ -15,6 +15,7 @@ Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune 
 | `KARTIER_KYC_REPERTOIRE` | **oui** | Chemin **absolu** du répertoire des pièces d'identité (#8), hors de tout dossier servi par un serveur web. Créé au démarrage s'il manque. Absent, relatif, non inscriptible ou désignant un fichier : l'application **refuse de démarrer**. Voir [Pièces d'identité](#pièces-didentité-kyc-8). |
 | `KARTIER_KYC_CLE_CHIFFREMENT` | **oui** | Clé maîtresse AES-256 des fichiers privés, encodée en base64 (exactement 32 octets). Générer avec `openssl rand -base64 32`. Elle chiffre les pièces d'identité ; la clé des messages vocaux en est dérivée (#12). Absente ou invalide : l'application **refuse de démarrer**. **La perdre rend toutes les pièces et tous les messages vocaux stockés illisibles.** |
 | `KARTIER_AUDIO_REPERTOIRE` | non | Chemin **absolu** du répertoire des messages vocaux (#12). Défaut : le sous-répertoire `messages-vocaux` de `KARTIER_KYC_REPERTOIRE`, donc sur le même volume persistant, sans rien configurer de plus. Relatif : l'application **refuse de démarrer**. Voir [Messages vocaux](#messages-vocaux-12). |
+| `KARTIER_SUIVI_PURGE_INTERVALLE`, `KARTIER_SUIVI_PURGE_DELAI_INITIAL` | non | Durées ISO-8601 (défaut `PT5M` chacune) de la purge des positions GPS expirées (#11) : intervalle entre deux purges, et délai avant la première. Voir [Suivi GPS](#suivi-gps-du-prestataire-11). |
 
 Exemple en local (PowerShell) :
 
@@ -61,6 +62,27 @@ Un participant d'une conversation envoie un message vocal par `POST /api/v1/mess
 | Sauvegarde | Sauvegarder le répertoire des messages vocaux avec celui des pièces, et la clé maîtresse à part (gestionnaire de secrets). |
 
 Limites connues : un fichier est déchiffré en entier en mémoire à chaque lecture (2 Mio au plus) avant d'être servi ; aucune suppression de message vocal n'existe encore, et la suppression d'un compte en base (cascade sur `messages`) laisse ses fichiers sur le disque ; un arrêt brutal entre l'écriture du fichier et la validation peut laisser un fichier orphelin ; aucune durée de conservation n'est appliquée.
+
+## Suivi GPS du prestataire (#11)
+
+Le prestataire d'une demande `EN_COURS` publie sa position (`POST /api/v1/tracking/{demandeId}/position`) ; le client de la demande la reçoit en temps réel sur le topic STOMP `/topic/tracking.{demandeId}`, ou la lit (`GET` sur la même route). Une position GPS est une donnée personnelle sensible :
+
+| Sujet | Règle |
+|---|---|
+| Ce qui est stocké | Table `positions_suivi` (V18) : **une ligne par demande**, la dernière position reçue (latitude, longitude, instant de réception par le serveur). Ni trajet, ni identité du prestataire, ni précision ou horodatage du téléphone. |
+| Durée | **4 h** après réception (`PositionSuivi.DUREE_CONSERVATION`). Une position expirée n'est plus jamais renvoyée ; la purge planifiée l'efface ensuite de la base (au plus `KARTIER_SUIVI_PURGE_INTERVALLE` plus tard). |
+| Fin d'intervention | Dès que la demande quitte `EN_COURS` (terminée), sa position est **effacée dans la même transaction**. Elle disparaît aussi avec la demande (`ON DELETE CASCADE`). |
+| Qui voit | Seul le **client** de la demande (abonnement STOMP et lecture). Ni un tiers, ni le prestataire lui-même : un jeton de prestataire volé ne permet pas de le pister. |
+| Journaux | Aucune coordonnée n'est journalisée par l'application. |
+| Plusieurs instances | La purge est idempotente : chaque instance peut la lancer. En revanche le broker STOMP est en mémoire (`enableSimpleBroker`, #22) : un client ne reçoit que les positions publiées sur l'instance où il est connecté. Un déploiement à plusieurs instances exigera un relais de broker (RabbitMQ…), comme pour le chat. |
+
+Pour contrôler après déploiement que rien ne s'accumule :
+
+```sql
+SELECT count(*) AS positions, min(recue_le) AS plus_ancienne FROM positions_suivi;
+```
+
+`plus_ancienne` ne doit jamais dépasser 4 h et quelques minutes. Comme pour V14, la base et l'application doivent partager le même fuseau horaire (`TIMESTAMP` sans fuseau).
 
 ## Administrateur
 

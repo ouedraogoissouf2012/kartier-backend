@@ -2,6 +2,7 @@ package com.kartier.application.service;
 
 import com.kartier.application.fake.HorlogeDeTest;
 import com.kartier.application.fake.InMemoryDemandeStore;
+import com.kartier.application.fake.InMemoryPositionSuiviStore;
 import com.kartier.application.fake.InMemoryProfileStore;
 import com.kartier.application.fake.InMemoryUserStore;
 import com.kartier.application.fake.RecordingNotificationPort;
@@ -159,7 +160,7 @@ class ComputeTrustScoreServiceTest {
         UUID enCours = demande(PRESTATAIRE, StatutDemande.EN_COURS);
         assertThat(service.execute(PRESTATAIRE).statut()).isEqualTo(StatutTrustScore.NON_CALCULE);
 
-        new UpdateDemandeStatutService(demandes, demandes, new RecordingNotificationPort())
+        new UpdateDemandeStatutService(demandes, demandes, new RecordingNotificationPort(), new InMemoryPositionSuiviStore())
             .execute(new UpdateDemandeStatutUseCase.Command(enCours, PRESTATAIRE, StatutDemande.TERMINEE));
 
         // complétion : 2 / 3 ; score = 100 × (25 × 2/3 + 15) / 40 = 79,17 → 79
