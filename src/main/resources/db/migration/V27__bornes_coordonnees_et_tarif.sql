@@ -9,7 +9,7 @@
 --     La colonne devient BIGINT, en francs entiers, comme les montants des devis (V13) et des séquestres (V23).
 --   * Position d'une demande : une coordonnée seule, non finie (NaN, ±Infinity) ou hors bornes ne désigne aucun point :
 --     la demande n'a plus de position. La heatmap la comptait déjà « non localisée » ou hors carte ; une valeur non finie
---     faisait échouer la heatmap et le surge (sin(±Infinity) : « input is out of range »).
+--     faisait échouer le surge pricing pendant 24 h (sin(±Infinity) : « input is out of range », mesuré).
 --   * Quartiers : référentiel écrit à la main (aucune API ne le modifie) ; une ligne invalide ne se corrige pas sans
 --     décision humaine. Les contraintes sont posées NOT VALID (toute écriture nouvelle est contrôlée), puis validées s'il
 --     n'existe aucune ligne invalide ; sinon un avertissement les compte, à corriger avant de les valider à la main.

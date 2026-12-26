@@ -8,7 +8,8 @@
   - `POST /demandes` : toute latitude ou longitude était enregistrée, une seule des deux aussi, et même ±∞ (`1e400`, ou le
     texte `"Infinity"` que Jackson convertit) et `NaN` ;
   - une seule demande ouverte à `"latitude": "Infinity"` faisait répondre **500 au surge pricing** (`sin(±Infinity)` :
-    « input is out of range ») pour tous les utilisateurs pendant 24 h, et la heatmap selon la fenêtre ;
+    « input is out of range ») ; la requête calcule la distance de chaque demande ouverte des 24 dernières heures, quel
+    que soit le quartier demandé. La heatmap répondait 200 (demande comptée hors carte) ;
   - un rayon nul ou négatif était remplacé en silence par 5 km ; aucun rayon maximal.
 
 ## Décisions
