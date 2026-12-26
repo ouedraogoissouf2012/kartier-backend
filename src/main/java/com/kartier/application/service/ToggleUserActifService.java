@@ -30,19 +30,7 @@ public class ToggleUserActifService implements ToggleUserActifUseCase {
             throw new IllegalStateException("Impossible de modifier le statut d'un administrateur");
         }
 
-        User toggled = User.builder()
-            .id(user.getId())
-            .nom(user.getNom())
-            .email(user.getEmail())
-            .telephone(user.getTelephone())
-            .password(user.getPassword())
-            .role(user.getRole())
-            .photoUrl(user.getPhotoUrl())
-            .quartierId(user.getQuartierId())
-            .actif(!user.isActif())
-            .createdAt(user.getCreatedAt())
-            .build();
-
-        return updateUserPort.update(toggled);
+        // Seule l'activation change : vérification, identité et dates sont conservées (#26).
+        return updateUserPort.update(user.basculerActivation());
     }
 }

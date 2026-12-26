@@ -6,6 +6,8 @@ import com.kartier.domain.model.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -63,17 +65,30 @@ class ToggleUserVerifieServiceTest {
         assertThat(users.misesAJour()).singleElement().isSameAs(resultat);
     }
 
-    @Test
-    @DisplayName("tous les autres champs de l'utilisateur sont conservés (actif, mot de passe, dates…)")
-    void conserveLesAutresChamps() {
-        users.existe(prestataire(false));
+    @ParameterizedTest(name = "actif={0}, vérifié={1}")
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    @DisplayName("seule la vérification change : activation, identité, quartier et dates sont conservés (#26)")
+    void conserveLesAutresChamps(boolean actif, boolean verifie) {
+        users.existe(prestataire(actif, verifie));
 
         User resultat = service.execute(ID);
 
-        assertThat(resultat)
+        assertThat(resultat.isVerifie()).isEqualTo(!verifie);
+        assertThat(users.findById(ID)).get()
             .usingRecursiveComparison()
             .ignoringFields("verifie")
-            .isEqualTo(prestataire(false));
+            .isEqualTo(prestataire(actif, verifie));
+    }
+
+    @Test
+    @DisplayName("deux bascules rendent le compte strictement identique à l'original")
+    void deuxBasculesRendentLOriginal() {
+        users.existe(prestataire(true, true));
+
+        service.execute(ID);
+        service.execute(ID);
+
+        assertThat(users.findById(ID)).get().usingRecursiveComparison().isEqualTo(prestataire(true, true));
     }
 
     @Test
@@ -86,8 +101,12 @@ class ToggleUserVerifieServiceTest {
         assertThat(users.misesAJour()).isEmpty();
     }
 
-    /** Construit à chaque appel une nouvelle instance, pour comparer à une référence non partagée. */
     private static User prestataire(boolean verifie) {
+        return prestataire(true, verifie);
+    }
+
+    /** Construit à chaque appel une nouvelle instance, pour comparer à une référence non partagée. */
+    private static User prestataire(boolean actif, boolean verifie) {
         return User.builder()
             .id(ID)
             .nom("Awa Traoré")
@@ -97,7 +116,7 @@ class ToggleUserVerifieServiceTest {
             .role(UserRole.PRESTATAIRE)
             .photoUrl("https://cdn.example.test/awa.jpg")
             .quartierId(UUID.fromString("44444444-4444-4444-4444-444444444444"))
-            .actif(true)
+            .actif(actif)
             .verifie(verifie)
             .createdAt(LocalDateTime.of(2026, 2, 3, 10, 0))
             .updatedAt(LocalDateTime.of(2026, 5, 6, 11, 0))

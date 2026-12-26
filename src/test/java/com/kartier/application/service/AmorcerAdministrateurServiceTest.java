@@ -44,27 +44,36 @@ class AmorcerAdministrateurServiceTest {
         assertThat(service.execute(new Command(EMAIL, MOT_DE_PASSE))).isEqualTo(Resultat.CREE);
 
         assertThat(users.enregistres()).singleElement().satisfies(admin -> {
-            assertThat(admin.getEmail()).isEqualTo(EMAIL);
-            assertThat(admin.getRole()).isEqualTo(UserRole.ADMIN);
-            assertThat(admin.isActif()).isTrue();
             assertThat(admin.getPassword()).isNotEqualTo(MOT_DE_PASSE);
             assertThat(encodeur.matches(MOT_DE_PASSE, admin.getPassword())).isTrue();
         });
+        // Chaque champ : non vérifié, sans téléphone, photo ni quartier ; identifiant et dates attribués à l'enregistrement.
+        assertThat(users.enregistres()).singleElement()
+            .usingRecursiveComparison()
+            .ignoringFields("id")
+            .isEqualTo(User.builder()
+                .nom("Administrateur")
+                .email(EMAIL)
+                .password(encodeur.encode(MOT_DE_PASSE))
+                .role(UserRole.ADMIN)
+                .actif(true)
+                .build());
     }
 
-    @Test
-    @DisplayName("admin verrouillé (désactivé par V12) : réactivé avec le nouveau mot de passe, rien d'autre ne change")
-    void reactiveLAdministrateurVerrouille() {
+    @ParameterizedTest(name = "vérifié={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("admin verrouillé (désactivé par V12) : réactivé avec le nouveau mot de passe, rien d'autre ne change (#26)")
+    void reactiveLAdministrateurVerrouille(boolean verifie) {
         UUID id = UUID.randomUUID();
-        User verrouille = Utilisateurs.admin(id).toBuilder().email(EMAIL).actif(false).password("!verrouille").build();
-        users.existe(verrouille);
+        users.existe(verrouille(id, verifie));
 
         assertThat(service.execute(new Command(EMAIL, MOT_DE_PASSE))).isEqualTo(Resultat.REACTIVE);
 
         User reactive = users.findById(id).orElseThrow();
         assertThat(reactive.isActif()).isTrue();
         assertThat(encodeur.matches(MOT_DE_PASSE, reactive.getPassword())).isTrue();
-        assertThat(reactive).usingRecursiveComparison().ignoringFields("actif", "password").isEqualTo(verrouille);
+        assertThat(reactive).usingRecursiveComparison().ignoringFields("actif", "password").isEqualTo(verrouille(id, verifie));
+        assertThat(users.misesAJour()).singleElement().isSameAs(reactive);
         assertThat(users.enregistres()).isEmpty();
     }
 
@@ -117,5 +126,10 @@ class AmorcerAdministrateurServiceTest {
         assertThatThrownBy(() -> service.execute(new Command(email, MOT_DE_PASSE)))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(users.enregistres()).isEmpty();
+    }
+
+    /** Une nouvelle instance à chaque appel : la comparaison ne peut pas porter sur un objet partagé avec le service. */
+    private static User verrouille(UUID id, boolean verifie) {
+        return Utilisateurs.admin(id).toBuilder().email(EMAIL).actif(false).verifie(verifie).password("!verrouille").build();
     }
 }

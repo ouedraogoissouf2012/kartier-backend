@@ -59,6 +59,26 @@ class RegisterUserServiceTest {
         });
     }
 
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"CLIENT", "PRESTATAIRE"})
+    @DisplayName("chaque champ du compte créé : non vérifié (seul un administrateur vérifie), sans photo ni quartier ; "
+        + "identifiant et dates attribués à l'enregistrement")
+    void chaqueChampDuCompteCree(UserRole role) {
+        service.execute(commande("awa@example.test", role));
+
+        assertThat(users.enregistres()).singleElement()
+            .usingRecursiveComparison()
+            .ignoringFields("id")
+            .isEqualTo(User.builder()
+                .nom("Awa Cliente")
+                .email("awa@example.test")
+                .telephone("0700000002")
+                .password(encodeur.encode("secret123"))
+                .role(role)
+                .actif(true)
+                .build());
+    }
+
     @Test
     @DisplayName("renvoie le jeton et l'identifiant du compte enregistré")
     void renvoieLeJetonDuCompteEnregistre() {

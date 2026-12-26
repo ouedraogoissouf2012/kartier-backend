@@ -3,7 +3,9 @@ package com.kartier.domain.model;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -12,10 +14,14 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class UserTest {
+
+    private static final UUID AUTRE_QUARTIER = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
     @Test
     @DisplayName("toBuilder() recopie chacun des champs de l'utilisateur")
@@ -83,6 +89,113 @@ class UserTest {
         assertThat(user.isClient()).isFalse();
         assertThat(user.isPrestataire()).isFalse();
         assertThat(user.isAdmin()).isFalse();
+    }
+
+    /**
+     * Chaque méthode métier, jouée sur les quatre états du compte (actif × vérifié) : le résultat est l'original aux
+     * seuls champs visés près, et ces champs portent exactement la valeur attendue (oracle construit indépendamment,
+     * par {@code toBuilder()}). Un statut remis à sa valeur par défaut ne passe donc pas inaperçu (#26).
+     */
+    @ParameterizedTest(name = "{0} (actif={3}, vérifié={4})")
+    @MethodSource("modificationsDansChaqueEtat")
+    @DisplayName("chaque modification ne change que les champs qu'elle vise, avec la valeur attendue (#26)")
+    void chaqueModificationNeChangeQueSesChamps(String modification, UnaryOperator<User> appliquer,
+                                               UnaryOperator<User> oracle, boolean actif, boolean verifie,
+                                               String[] champsVises) {
+        User original = compte(actif, verifie);
+
+        User resultat = appliquer.apply(original);
+
+        assertThat(resultat).isNotSameAs(original);
+        assertThat(resultat).usingRecursiveComparison().ignoringFields(champsVises).isEqualTo(compte(actif, verifie));
+        assertThat(resultat).usingRecursiveComparison().isEqualTo(oracle.apply(compte(actif, verifie)));
+        assertThat(original).as("l'original n'est jamais modifié").usingRecursiveComparison().isEqualTo(compte(actif, verifie));
+    }
+
+    static Stream<Arguments> modificationsDansChaqueEtat() {
+        List<Arguments> modifications = List.of(
+            modification("modifierProfil, tous les champs",
+                u -> u.modifierProfil("Autre nom", "0102030405", "https://cdn.example.test/neuve.jpg", AUTRE_QUARTIER),
+                u -> u.toBuilder().nom("Autre nom").telephone("0102030405").photoUrl("https://cdn.example.test/neuve.jpg")
+                    .quartierId(AUTRE_QUARTIER).build(),
+                "nom", "telephone", "photoUrl", "quartierId"),
+            modification("modifierProfil, nom seul",
+                u -> u.modifierProfil("Autre nom", null, null, null), u -> u.toBuilder().nom("Autre nom").build(), "nom"),
+            modification("modifierProfil, téléphone seul",
+                u -> u.modifierProfil(null, "0102030405", null, null), u -> u.toBuilder().telephone("0102030405").build(),
+                "telephone"),
+            modification("modifierProfil, photo seule",
+                u -> u.modifierProfil(null, null, "https://cdn.example.test/neuve.jpg", null),
+                u -> u.toBuilder().photoUrl("https://cdn.example.test/neuve.jpg").build(), "photoUrl"),
+            modification("modifierProfil, quartier seul",
+                u -> u.modifierProfil(null, null, null, AUTRE_QUARTIER), u -> u.toBuilder().quartierId(AUTRE_QUARTIER).build(),
+                "quartierId"),
+            modification("modifierProfil, aucun champ", u -> u.modifierProfil(null, null, null, null), u -> u),
+            modification("basculerActivation",
+                User::basculerActivation, u -> u.toBuilder().actif(!u.isActif()).build(), "actif"),
+            modification("basculerVerification",
+                User::basculerVerification, u -> u.toBuilder().verifie(!u.isVerifie()).build(), "verifie"),
+            modification("reactiver",
+                u -> u.reactiver("$2a$10$nouvelle-empreinte"),
+                u -> u.toBuilder().password("$2a$10$nouvelle-empreinte").actif(true).build(), "password", "actif"));
+        return modifications.stream().flatMap(m -> Stream.of(
+            avecEtat(m, true, true), avecEtat(m, true, false), avecEtat(m, false, true), avecEtat(m, false, false)));
+    }
+
+    @Test
+    @DisplayName("deux bascules de l'activation, ou de la vérification, rendent l'utilisateur d'origine")
+    void deuxBasculesRendentLOriginal() {
+        User original = utilisateurDontChaqueChampEstRenseigne();
+
+        assertThat(original.basculerActivation().basculerActivation()).usingRecursiveComparison().isEqualTo(original);
+        assertThat(original.basculerVerification().basculerVerification()).usingRecursiveComparison().isEqualTo(original);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = UserRole.class, names = {"CLIENT", "PRESTATAIRE"})
+    @DisplayName("inscrire : compte actif et NON vérifié, sans photo ni quartier ; identifiant et dates laissés à l'enregistrement")
+    void inscrire(UserRole role) {
+        User inscrit = User.inscrire("Awa Cliente", "awa@example.test", "0700000002", "$2a$10$empreinte", role);
+
+        assertThat(inscrit).usingRecursiveComparison().isEqualTo(User.builder()
+            .nom("Awa Cliente")
+            .email("awa@example.test")
+            .telephone("0700000002")
+            .password("$2a$10$empreinte")
+            .role(role)
+            .actif(true)
+            .build());
+        assertThat(inscrit.isVerifie()).isFalse();
+    }
+
+    @Test
+    @DisplayName("nouvel administrateur : nommé « Administrateur », actif, NON vérifié ; identifiant et dates laissés à l'enregistrement")
+    void nouvelAdministrateur() {
+        User admin = User.nouvelAdministrateur("admin@example.test", "$2a$10$empreinte");
+
+        assertThat(admin).usingRecursiveComparison().isEqualTo(User.builder()
+            .nom("Administrateur")
+            .email("admin@example.test")
+            .password("$2a$10$empreinte")
+            .role(UserRole.ADMIN)
+            .actif(true)
+            .build());
+        assertThat(admin.isVerifie()).isFalse();
+    }
+
+    private static Arguments modification(String nom, UnaryOperator<User> appliquer, UnaryOperator<User> oracle,
+                                          String... champsVises) {
+        return Arguments.of(nom, appliquer, oracle, champsVises);
+    }
+
+    private static Arguments avecEtat(Arguments modification, boolean actif, boolean verifie) {
+        Object[] m = modification.get();
+        return Arguments.of(m[0], m[1], m[2], actif, verifie, m[3]);
+    }
+
+    /** Une nouvelle instance à chaque appel : la comparaison ne peut pas porter sur un objet partagé. */
+    private static User compte(boolean actif, boolean verifie) {
+        return utilisateurDontChaqueChampEstRenseigne().toBuilder().actif(actif).verifie(verifie).build();
     }
 
     private static User utilisateurDontChaqueChampEstRenseigne() {
