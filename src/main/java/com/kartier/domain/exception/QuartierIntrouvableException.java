@@ -8,7 +8,7 @@ public class QuartierIntrouvableException extends RessourceIntrouvableException 
     private final UUID quartierId;
 
     public QuartierIntrouvableException(UUID quartierId) {
-        super("Quartier introuvable");
+        super(CodeRefus.QUARTIER_INTROUVABLE, "Quartier introuvable");
         this.quartierId = quartierId;
     }
 

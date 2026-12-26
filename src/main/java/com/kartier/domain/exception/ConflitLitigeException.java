@@ -6,7 +6,7 @@ import java.util.Objects;
  * L'état de la demande ou du litige ne permet pas l'opération (#9), traduit en 409 avec un message destiné à
  * l'utilisateur. Le {@link Motif} dit pourquoi, pour les tests et les clients qui veulent réagir au cas par cas.
  */
-public class ConflitLitigeException extends RuntimeException {
+public class ConflitLitigeException extends ConflitException {
 
     /** Raison du refus. */
     public enum Motif {
@@ -33,8 +33,23 @@ public class ConflitLitigeException extends RuntimeException {
     private final Motif motif;
 
     public ConflitLitigeException(Motif motif, String message) {
-        super(message);
-        this.motif = Objects.requireNonNull(motif, "motif");
+        super(code(Objects.requireNonNull(motif, "motif")), message);
+        this.motif = motif;
+    }
+
+    /** Code stable de chaque motif (#28) ; le {@code switch} exhaustif oblige à en donner un à tout nouveau motif. */
+    private static CodeRefus code(Motif motif) {
+        return switch (motif) {
+            case DEMANDE_NON_ACCEPTEE -> CodeRefus.DEMANDE_NON_ACCEPTEE;
+            case AUCUNE_AUTRE_PARTIE -> CodeRefus.AUCUNE_AUTRE_PARTIE;
+            case DELAI_DE_SIGNALEMENT_DEPASSE -> CodeRefus.DELAI_DE_SIGNALEMENT_DEPASSE;
+            case LITIGE_EN_COURS -> CodeRefus.LITIGE_EN_COURS;
+            case LITIGE_DEJA_TRANCHE -> CodeRefus.LITIGE_DEJA_TRANCHE;
+            case DESISTEMENT_DEFINITIF -> CodeRefus.DESISTEMENT_DEFINITIF;
+            case TRANSITION_IMPOSSIBLE -> CodeRefus.TRANSITION_LITIGE_IMPOSSIBLE;
+            case DELAI_NON_ECOULE -> CodeRefus.DELAI_NON_ECOULE;
+            case MODIFICATION_CONCURRENTE -> CodeRefus.MODIFICATION_CONCURRENTE;
+        };
     }
 
     public Motif getMotif() {

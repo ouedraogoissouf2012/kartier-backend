@@ -7,10 +7,14 @@ import java.time.Duration;
  * aucun échantillon audio, ou durée mesurée au-delà de la limite. Un fichier trop volumineux est un cas particulier
  * ({@link MessageVocalTropVolumineuxException}, 413).
  */
-public class MessageVocalInvalideException extends RuntimeException {
+public class MessageVocalInvalideException extends SaisieInvalideException {
 
     protected MessageVocalInvalideException(String message) {
-        super(message);
+        this(CodeRefus.MESSAGE_VOCAL_INVALIDE, message);
+    }
+
+    protected MessageVocalInvalideException(CodeRefus code, String message) {
+        super(code, message);
     }
 
     public static MessageVocalInvalideException vide() {

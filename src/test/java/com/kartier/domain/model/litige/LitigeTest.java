@@ -557,9 +557,22 @@ class LitigeTest {
             action.run();
         } catch (ConflitLitigeException conflit) {
             assertThat(conflit.getMotif()).isEqualTo(motif);
+            exigerMessagePresentable(conflit.getMessage());
             return conflit;
         }
         throw new AssertionError("ConflitLitigeException " + motif + " attendue");
+    }
+
+    /**
+     * Tout conflit a un message présentable (#28) : aucun nom technique de statut (« RESOLVED », « EN_COURS »…), que
+     * l'utilisateur lirait tel quel.
+     */
+    private static void exigerMessagePresentable(String message) {
+        java.util.stream.Stream.of(StatutLitige.values(), com.kartier.domain.model.StatutDemande.values(),
+                com.kartier.domain.model.sequestre.StatutSequestre.values())
+            .flatMap(java.util.Arrays::stream)
+            .forEach(statut -> assertThat(message).as("message « %s »", message)
+                .doesNotContainPattern("\\b" + statut.name() + "\\b"));
     }
 
     private static void assertInvalide(Runnable action, String fragment) {

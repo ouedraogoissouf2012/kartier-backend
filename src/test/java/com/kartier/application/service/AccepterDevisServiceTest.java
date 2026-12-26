@@ -169,7 +169,7 @@ class AccepterDevisServiceTest {
     void pasDeNotificationSiLaClotureEchoue() {
         demandes.existe(demande(StatutDemande.OUVERTE));
         devis.existe(devisPropose());
-        devis.echouerALaProchaineCloture(new ConflitDevisException("le devis vient d'être remplacé"));
+        devis.echouerALaProchaineCloture(ConflitDevisException.devisModifie());
 
         assertThatThrownBy(() -> service(MAINTENANT).execute(new Command(DEVIS, CLIENT)))
             .isInstanceOf(ConflitDevisException.class);

@@ -174,9 +174,12 @@ class KycControllerTest {
         @WithMockUser(username = UTILISATEUR, roles = "PRESTATAIRE")
         @DisplayName("dossier en cours d'examen ou déjà validé : 409 avec son message")
         void conflit() throws Exception {
-            when(soumettreKycUseCase.execute(any())).thenThrow(new ConflitKycException("en cours d'examen"));
+            when(soumettreKycUseCase.execute(any())).thenThrow(ConflitKycException.examenEnCours());
 
-            soumettre(document()).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("en cours d'examen"));
+            soumettre(document()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("KYC_EN_COURS_D_EXAMEN"))
+                .andExpect(jsonPath("$.message").value(
+                    "Votre pièce d'identité est en cours d'examen : attendez la décision avant d'en soumettre une autre"));
         }
 
         @Test

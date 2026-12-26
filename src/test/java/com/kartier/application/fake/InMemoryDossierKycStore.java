@@ -60,7 +60,8 @@ public class InMemoryDossierKycStore implements LoadDossierKycPort, SaveDossierK
             : enBase != null && enBase.getStatut() == avant.getStatut()
                 && Objects.equals(enBase.getCleDocument(), avant.getCleDocument());
         if (!conforme) {
-            throw new ConflitKycException("écriture conditionnelle : le dossier a changé depuis sa lecture");
+            // Écriture conditionnelle : le dossier a changé depuis sa lecture.
+            throw ConflitKycException.dossierModifie();
         }
         dossiers.put(apres.getPrestataireId(), apres);
         enregistrements.add(apres);

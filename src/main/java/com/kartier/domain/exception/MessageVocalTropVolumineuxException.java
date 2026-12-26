@@ -6,6 +6,6 @@ import com.kartier.domain.model.audio.EnregistrementVocal;
 public class MessageVocalTropVolumineuxException extends MessageVocalInvalideException {
 
     public MessageVocalTropVolumineuxException() {
-        super("Le message vocal dépasse la taille maximale de " + EnregistrementVocal.TAILLE_MAX_OCTETS / (1024 * 1024) + " Mo");
+        super(CodeRefus.MESSAGE_VOCAL_TROP_VOLUMINEUX, "Le message vocal dépasse la taille maximale de " + EnregistrementVocal.TAILLE_MAX_OCTETS / (1024 * 1024) + " Mo");
     }
 }

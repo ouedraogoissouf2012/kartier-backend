@@ -82,6 +82,10 @@ kartier:
       duree-cache: ${KARTIER_COHORTES_DUREE_CACHE:PT1H}
 
 logging:
+  pattern:
+    # #28 : identifiant de corrélation de la requête HTTP (IdentifiantCorrelation, en-tête X-Correlation-Id) sur chaque
+    # ligne écrite pendant son traitement ; vide hors requête (démarrage, tâches planifiées).
+    correlation: "[%X{correlationId:-}] "
   level:
     com.kartier: DEBUG
     org.springframework.security: INFO

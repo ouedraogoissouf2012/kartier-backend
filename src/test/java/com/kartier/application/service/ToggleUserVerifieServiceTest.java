@@ -1,6 +1,9 @@
 package com.kartier.application.service;
 
 import com.kartier.application.fake.InMemoryUserStore;
+import com.kartier.domain.exception.CodeRefus;
+import com.kartier.domain.exception.RefusMetierException;
+import com.kartier.domain.exception.UtilisateurIntrouvableException;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,11 +95,12 @@ class ToggleUserVerifieServiceTest {
     }
 
     @Test
-    @DisplayName("utilisateur introuvable : erreur explicite et rien n'est enregistré")
+    @DisplayName("utilisateur introuvable : 404 typé, sans l'identifiant dans le message, rien n'est enregistré (#28)")
     void utilisateurIntrouvable() {
         assertThatThrownBy(() -> service.execute(ID))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining(ID.toString());
+            .isExactlyInstanceOf(UtilisateurIntrouvableException.class)
+            .hasMessage("Utilisateur introuvable")
+            .extracting(erreur -> ((RefusMetierException) erreur).getCode()).isEqualTo(CodeRefus.UTILISATEUR_INTROUVABLE);
 
         assertThat(users.misesAJour()).isEmpty();
     }

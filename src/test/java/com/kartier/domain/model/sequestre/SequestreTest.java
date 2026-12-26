@@ -648,6 +648,19 @@ class SequestreTest {
     private static void assertConflit(ThrowingCallable appel, Motif motif) {
         assertThatThrownBy(appel)
             .isInstanceOf(ConflitSequestreException.class)
+            .satisfies(conflit -> exigerMessagePresentable(conflit.getMessage()))
             .extracting("motif").isEqualTo(motif);
+    }
+
+    /**
+     * Tout conflit a un message présentable (#28) : aucun nom technique de statut (« RESOLVED », « EN_COURS »…), que
+     * l'utilisateur lirait tel quel.
+     */
+    private static void exigerMessagePresentable(String message) {
+        java.util.stream.Stream.of(com.kartier.domain.model.litige.StatutLitige.values(), com.kartier.domain.model.StatutDemande.values(),
+                com.kartier.domain.model.sequestre.StatutSequestre.values())
+            .flatMap(java.util.Arrays::stream)
+            .forEach(statut -> assertThat(message).as("message « %s »", message)
+                .doesNotContainPattern("\\b" + statut.name() + "\\b"));
     }
 }

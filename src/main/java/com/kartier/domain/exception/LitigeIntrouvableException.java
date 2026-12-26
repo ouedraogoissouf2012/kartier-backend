@@ -7,6 +7,6 @@ package com.kartier.domain.exception;
  */
 public class LitigeIntrouvableException extends RessourceIntrouvableException {
     public LitigeIntrouvableException() {
-        super("Litige introuvable");
+        super(CodeRefus.LITIGE_INTROUVABLE, "Litige introuvable");
     }
 }

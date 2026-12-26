@@ -4,7 +4,6 @@ import com.kartier.domain.exception.AccesDemandeRefuseException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
 
 import java.time.LocalDateTime;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -75,14 +74,13 @@ public class Demande {
      */
     public Demande changerStatut(UUID userId, StatutDemande cible) {
         ParticipantDemande acteur = participant(userId)
-            .orElseThrow(() -> new AccesDemandeRefuseException("Vous ne participez pas à cette demande"));
+            .orElseThrow(AccesDemandeRefuseException::demandeInaccessible);
         // Set.of(...).contains(null) lèverait une NullPointerException : un statut absent est une transition invalide.
         if (cible == null || !statut.suivantsPossibles().contains(cible)) {
             throw new TransitionStatutInvalideException(statut, cible);
         }
         if (!statut.autorisesVers(cible).contains(acteur)) {
-            throw new AccesDemandeRefuseException(
-                "Le " + acteur.name().toLowerCase(Locale.ROOT) + " ne peut pas faire passer cette demande de " + statut + " à " + cible);
+            throw AccesDemandeRefuseException.transitionReservee(acteur, cible);
         }
         return toBuilder().statut(cible).build();
     }

@@ -48,6 +48,17 @@ public enum StatutLitige {
         new Regle(MEDIATION, RESOLVED, ActeurLitige.ADMINISTRATEUR, Duration.ZERO),
         new Regle(ARBITRATION, RESOLVED, ActeurLitige.ADMINISTRATEUR, Duration.ZERO));
 
+    /** Libellé présentable dans un message à l'utilisateur (#28) : « ce litige est tranché ». */
+    public String libelle() {
+        return switch (this) {
+            case OPEN -> "ouvert";
+            case MEDIATION -> "en médiation";
+            case ARBITRATION -> "en arbitrage";
+            case RESOLVED -> "tranché";
+            case CLOSED -> "retiré";
+        };
+    }
+
     /**
      * Délai minimal après lequel {@code acteur} peut faire passer un litige de ce statut à {@code cible}, compté
      * depuis l'entrée dans ce statut ; vide si cet acteur ne peut jamais faire cette transition.

@@ -58,8 +58,9 @@ public class LimiteTailleMessageVocal extends OncePerRequestFilter {
             reponse.setHeader(HttpHeaders.CONNECTION, "close");
             reponse.setContentType(MediaType.APPLICATION_JSON_VALUE);
             reponse.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            json.writeValue(reponse.getOutputStream(),
-                ErrorResponse.of(HttpStatus.PAYLOAD_TOO_LARGE.value(), new MessageVocalTropVolumineuxException().getMessage()));
+            MessageVocalTropVolumineuxException refus = new MessageVocalTropVolumineuxException();
+            json.writeValue(reponse.getOutputStream(), ErrorResponse.of(HttpStatus.PAYLOAD_TOO_LARGE.value(),
+                refus.getCode().name(), refus.getMessage(), IdentifiantCorrelation.de(requete)));
             return;
         }
         suite.doFilter(requete, reponse);

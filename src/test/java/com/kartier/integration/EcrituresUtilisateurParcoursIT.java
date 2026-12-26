@@ -168,13 +168,14 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("toggle-actif refusé sur un administrateur : la ligne est strictement identique")
+    @DisplayName("toggle-actif refusé sur un administrateur : 403 typé (#28), la ligne est strictement identique")
     void basculerLActivationDUnAdministrateurRefuse() throws Exception {
         UUID id = compte(UserRole.ADMIN, true, true);
         Map<String, Object> avant = ligne(id);
 
-        // 500 tant que #28 n'a pas défini la réponse HTTP de ce refus : ici, seule l'absence d'écriture est l'objet.
-        basculer(id, "toggle-actif").andExpect(status().isInternalServerError());
+        basculer(id, "toggle-actif").andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("ACCES_REFUSE"))
+            .andExpect(jsonPath("$.message").value("Le statut d'un administrateur ne peut pas être modifié"));
 
         assertThat(colonnesModifiees(avant, ligne(id))).isEmpty();
     }

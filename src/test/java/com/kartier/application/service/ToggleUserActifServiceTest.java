@@ -2,6 +2,10 @@ package com.kartier.application.service;
 
 import com.kartier.application.fake.InMemoryUserStore;
 import com.kartier.application.fake.Utilisateurs;
+import com.kartier.domain.exception.AccesUtilisateurRefuseException;
+import com.kartier.domain.exception.CodeRefus;
+import com.kartier.domain.exception.RefusMetierException;
+import com.kartier.domain.exception.UtilisateurIntrouvableException;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.UUID;
 
@@ -72,21 +77,29 @@ class ToggleUserActifServiceTest {
         assertThat(users.findById(ID)).get().usingRecursiveComparison().isEqualTo(compte(UserRole.PRESTATAIRE, true, true));
     }
 
-    @Test
-    @DisplayName("un administrateur ne peut pas être désactivé, rien n'est enregistré")
-    void administrateurProtege() {
-        users.existe(Utilisateurs.admin(ID));
+    @ParameterizedTest(name = "administrateur actif={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("un administrateur n'est ni désactivé ni réactivé : refus d'accès typé (403), rien n'est enregistré (#28)")
+    void administrateurProtege(boolean actif) {
+        users.existe(Utilisateurs.admin(ID).toBuilder().actif(actif).build());
 
-        assertThatThrownBy(() -> service.execute(ID)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.execute(ID))
+            .isExactlyInstanceOf(AccesUtilisateurRefuseException.class)
+            .hasMessage("Le statut d'un administrateur ne peut pas être modifié")
+            .extracting(erreur -> ((RefusMetierException) erreur).getCode()).isEqualTo(CodeRefus.ACCES_REFUSE);
         assertThat(users.misesAJour()).isEmpty();
+        assertThat(users.findById(ID)).get().extracting(User::isActif).isEqualTo(actif);
     }
 
     @Test
-    @DisplayName("utilisateur introuvable : erreur explicite, rien n'est enregistré")
+    @DisplayName("utilisateur introuvable : 404 typé, sans l'identifiant dans le message, rien n'est enregistré (#28)")
     void introuvable() {
+        users.existe(Utilisateurs.prestataire(UUID.randomUUID()));
+
         assertThatThrownBy(() -> service.execute(ID))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining(ID.toString());
+            .isExactlyInstanceOf(UtilisateurIntrouvableException.class)
+            .hasMessage("Utilisateur introuvable")
+            .extracting(erreur -> ((RefusMetierException) erreur).getCode()).isEqualTo(CodeRefus.UTILISATEUR_INTROUVABLE);
         assertThat(users.misesAJour()).isEmpty();
     }
 

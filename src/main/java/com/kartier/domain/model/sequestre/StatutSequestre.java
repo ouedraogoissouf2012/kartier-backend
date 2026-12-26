@@ -29,6 +29,18 @@ public enum StatutSequestre {
     SPLIT,
     CANCELLED;
 
+    /** Libellé présentable dans un message à l'utilisateur (#28) : « fonds déjà réglés (fonds libérés) ». */
+    public String libelle() {
+        return switch (this) {
+            case PENDING -> "en attente de paiement";
+            case HELD -> "fonds détenus";
+            case RELEASED -> "fonds libérés";
+            case REFUNDED -> "fonds remboursés";
+            case SPLIT -> "fonds partagés";
+            case CANCELLED -> "annulé";
+        };
+    }
+
     /** Statuts atteignables depuis celui-ci. Un statut réglé est définitif. */
     public Set<StatutSequestre> suivantsPossibles() {
         return switch (this) {

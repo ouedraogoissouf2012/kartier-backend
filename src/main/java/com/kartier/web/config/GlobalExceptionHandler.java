@@ -1,41 +1,35 @@
 package com.kartier.web.config;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.kartier.domain.exception.AccesRefuseException;
-import com.kartier.domain.exception.ConflitDevisException;
-import com.kartier.domain.exception.ConflitEvaluationException;
-import com.kartier.domain.exception.ConflitKycException;
-import com.kartier.domain.exception.ConflitLitigeException;
-import com.kartier.domain.exception.ConflitSequestreException;
-import com.kartier.domain.exception.ConflitSuiviException;
-import com.kartier.domain.exception.CoordonneesInvalidesException;
-import com.kartier.domain.exception.DecisionKycInvalideException;
-import com.kartier.domain.exception.DevisInvalideException;
-import com.kartier.domain.exception.DocumentKycInvalideException;
+import com.kartier.domain.exception.CodeRefus;
+import com.kartier.domain.exception.ConflitException;
 import com.kartier.domain.exception.DocumentKycTropVolumineuxException;
-import com.kartier.domain.exception.EvaluationInvalideException;
 import com.kartier.domain.exception.InvalidCredentialsException;
-import com.kartier.domain.exception.LitigeInvalideException;
-import com.kartier.domain.exception.MessageVocalInvalideException;
 import com.kartier.domain.exception.MessageVocalTropVolumineuxException;
-import com.kartier.domain.exception.PeriodeHeatmapInvalideException;
-import com.kartier.domain.exception.PeriodeStatistiquesInvalideException;
-import com.kartier.domain.exception.PlageCohortesInvalideException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
-import com.kartier.domain.exception.RayonRechercheInvalideException;
+import com.kartier.domain.exception.RefusMetierException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
-import com.kartier.domain.exception.RoleInscriptionInterditException;
-import com.kartier.domain.exception.TransitionStatutInvalideException;
-import com.kartier.domain.exception.UserAlreadyExistsException;
+import com.kartier.domain.exception.SaisieInvalideException;
+import com.kartier.web.controller.KycController;
+import com.kartier.web.dto.response.AudioResponse;
+import com.kartier.web.dto.response.CodeErreurHttp;
+import com.kartier.web.dto.response.CodeErreurHttp.ErreurParDefaut;
 import com.kartier.web.dto.response.ErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -44,129 +38,75 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.util.DisconnectedClientHelper;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+/**
+ * Traduction centrale des erreurs en réponses HTTP (#28). Trois règles :
+ * <ol>
+ *   <li><b>Un refus prévisible n'est jamais un 500.</b> Les refus du domaine ({@link RefusMetierException}) sont traduits
+ *       par famille, une seule fois : saisie invalide 400, identifiants 401, accès refusé 403, ressource introuvable 404,
+ *       conflit 409 (plus 413 et 429, cas particuliers). Les refus de Spring MVC et de Spring Security (route ou méthode
+ *       inconnue, corps illisible, paramètre invalide…) gardent leur statut 4xx.</li>
+ *   <li><b>Toute autre erreur est une erreur interne journalisée.</b> Niveau ERROR, avec la trace complète et
+ *       l'identifiant de corrélation ({@link IdentifiantCorrelation}) ; la réponse ne porte que le message générique,
+ *       le code et cet identifiant : aucun détail interne (classe, SQL, table, valeur) ne sort du serveur.</li>
+ *   <li><b>Un seul format.</b> Tout corps d'erreur est un {@link ErrorResponse} JSON, avec un code stable
+ *       ({@link CodeRefus} ou {@link CodeErreurHttp}), quel que soit l'en-tête {@code Accept} du client.</li>
+ * </ol>
+ * Un message ne renvoie jamais une valeur reçue (identifiant, méthode, texte) : seulement le nom du champ ou du
+ * paramètre, et les valeurs acceptées.
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(UserAlreadyExistsException.class)
-    public ResponseEntity<ErrorResponse> handleUserAlreadyExists(UserAlreadyExistsException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-            .body(ErrorResponse.of(409, ex.getMessage()));
+    private static final Logger JOURNAL = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private static final UrlPathHelper CHEMINS = new UrlPathHelper();
+
+    /** Seul envoi de pièce d'identité : la limite du conteneur y est celle du domaine (5 Mo). */
+    private static final String SOUMISSION_KYC = KycController.CHEMIN + KycController.SOUMISSION;
+
+    // --- Refus du domaine : une famille, un statut ----------------------------------------------------------------------
+
+    /** Saisie refusée par le domaine : valeur hors bornes, texte absent ou trop long, format non accepté. */
+    @ExceptionHandler(SaisieInvalideException.class)
+    public ResponseEntity<ErrorResponse> saisieInvalide(SaisieInvalideException ex, HttpServletRequest requete) {
+        return refus(HttpStatus.BAD_REQUEST, ex, requete);
     }
 
+    /** Adresse e-mail ou mot de passe incorrect, sans dire lequel. */
     @ExceptionHandler(InvalidCredentialsException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidCredentials(InvalidCredentialsException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-            .body(ErrorResponse.of(401, ex.getMessage()));
+    public ResponseEntity<ErrorResponse> identifiantsInvalides(InvalidCredentialsException ex, HttpServletRequest requete) {
+        return refus(HttpStatus.UNAUTHORIZED, ex, requete);
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
-        String message = ex.getBindingResult().getFieldErrors().stream()
-            .map(FieldError::getDefaultMessage)
-            .collect(Collectors.joining(", "));
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, message));
-    }
-
-    /** Tout refus d'accès du domaine (demande #21, conversation #22…) : 403. */
+    /** Tout refus d'accès du domaine (demande #21, conversation #22, rôle relu en base #24…). */
     @ExceptionHandler(AccesRefuseException.class)
-    public ResponseEntity<ErrorResponse> handleAccesRefuse(AccesRefuseException ex) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-            .body(ErrorResponse.of(403, ex.getMessage()));
+    public ResponseEntity<ErrorResponse> accesRefuse(AccesRefuseException ex, HttpServletRequest requete) {
+        return refus(HttpStatus.FORBIDDEN, ex, requete);
     }
 
-    /** Toute ressource absente signalée par le domaine (prestataire du Trust Score #6…) : 404. */
+    /** Toute ressource absente signalée par le domaine (prestataire du Trust Score #6, compte administré #28…). */
     @ExceptionHandler(RessourceIntrouvableException.class)
-    public ResponseEntity<ErrorResponse> handleRessourceIntrouvable(RessourceIntrouvableException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-            .body(ErrorResponse.of(404, ex.getMessage()));
+    public ResponseEntity<ErrorResponse> ressourceIntrouvable(RessourceIntrouvableException ex, HttpServletRequest requete) {
+        return refus(HttpStatus.NOT_FOUND, ex, requete);
     }
 
-    @ExceptionHandler(TransitionStatutInvalideException.class)
-    public ResponseEntity<ErrorResponse> handleTransitionStatutInvalide(TransitionStatutInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-            .body(ErrorResponse.of(409, ex.getMessage()));
+    /** État de la ressource incompatible avec l'opération, ou modification concurrente. */
+    @ExceptionHandler(ConflitException.class)
+    public ResponseEntity<ErrorResponse> conflit(ConflitException ex, HttpServletRequest requete) {
+        return refus(HttpStatus.CONFLICT, ex, requete);
     }
 
-    /** État du devis ou de sa demande incompatible avec l'opération, ou modification concurrente (#49). */
-    @ExceptionHandler(ConflitDevisException.class)
-    public ResponseEntity<ErrorResponse> handleConflitDevis(ConflitDevisException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-            .body(ErrorResponse.of(409, ex.getMessage()));
-    }
-
-    /** Saisie d'un devis refusée par le domaine (#49). */
-    @ExceptionHandler(DevisInvalideException.class)
-    public ResponseEntity<ErrorResponse> handleDevisInvalide(DevisInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /** Demande non terminée, sans autre participant, note déjà donnée ou délai écoulé (#7, #25). */
-    @ExceptionHandler(ConflitEvaluationException.class)
-    public ResponseEntity<ErrorResponse> handleConflitEvaluation(ConflitEvaluationException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-            .body(ErrorResponse.of(409, ex.getMessage()));
-    }
-
-    /** Saisie d'une évaluation refusée par le domaine (#7). */
-    @ExceptionHandler(EvaluationInvalideException.class)
-    public ResponseEntity<ErrorResponse> handleEvaluationInvalide(EvaluationInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /** Demande hors intervention : le prestataire n'y publie pas de position (#11). */
-    @ExceptionHandler(ConflitSuiviException.class)
-    public ResponseEntity<ErrorResponse> handleConflitSuivi(ConflitSuiviException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-            .body(ErrorResponse.of(409, ex.getMessage()));
-    }
-
-    /** Coordonnées GPS hors bornes ou non finies (#11). */
-    @ExceptionHandler(CoordonneesInvalidesException.class)
-    public ResponseEntity<ErrorResponse> handleCoordonneesInvalides(CoordonneesInvalidesException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /** Période de la heatmap hors de 7j, 30j, 90j (#15) : le message liste les valeurs acceptées, jamais la valeur reçue. */
-    @ExceptionHandler(PeriodeHeatmapInvalideException.class)
-    public ResponseEntity<ErrorResponse> handlePeriodeHeatmapInvalide(PeriodeHeatmapInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /**
-     * Période des statistiques du prestataire hors de tout, 7j, 30j, 90j (#27) : le message liste les valeurs acceptées,
-     * jamais la valeur reçue.
-     */
-    @ExceptionHandler(PeriodeStatistiquesInvalideException.class)
-    public ResponseEntity<ErrorResponse> handlePeriodeStatistiquesInvalide(PeriodeStatistiquesInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /**
-     * Plage de cohortes refusée (#17) : mois mal écrit, à l'envers, trop longue, avant 2000 ou après le mois en cours. Le
-     * message ne renvoie jamais la valeur reçue.
-     */
-    @ExceptionHandler(PlageCohortesInvalideException.class)
-    public ResponseEntity<ErrorResponse> handlePlageCohortesInvalide(PlageCohortesInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /** Rayon de recherche non fini (#13). */
-    @ExceptionHandler(RayonRechercheInvalideException.class)
-    public ResponseEntity<ErrorResponse> handleRayonRechercheInvalide(RayonRechercheInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
+    /** Pièce d'identité (#8) ou message vocal (#12) au-delà de la taille maximale, selon le domaine ou le contrôleur. */
+    @ExceptionHandler({DocumentKycTropVolumineuxException.class, MessageVocalTropVolumineuxException.class})
+    public ResponseEntity<ErrorResponse> tropVolumineux(RefusMetierException ex, HttpServletRequest requete) {
+        return refus(HttpStatus.PAYLOAD_TOO_LARGE, ex, requete);
     }
 
     /**
@@ -174,125 +114,52 @@ public class GlobalExceptionHandler {
      * arrondies au-dessus dans {@code Retry-After} (au moins 1).
      */
     @ExceptionHandler(PublicationTropFrequenteException.class)
-    public ResponseEntity<ErrorResponse> handlePublicationTropFrequente(PublicationTropFrequenteException ex) {
+    public ResponseEntity<ErrorResponse> publicationTropFrequente(PublicationTropFrequenteException ex,
+                                                                  HttpServletRequest requete) {
         long secondes = Math.max(1, (ex.getAttente().toNanos() + 999_999_999L) / 1_000_000_000L);
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-            .header(HttpHeaders.RETRY_AFTER, String.valueOf(secondes))
-            .body(ErrorResponse.of(429, ex.getMessage()));
+        HttpHeaders entetes = new HttpHeaders();
+        entetes.set(HttpHeaders.RETRY_AFTER, String.valueOf(secondes));
+        return reponse(HttpStatus.TOO_MANY_REQUESTS, ex.getCode().name(), ex.getMessage(), requete, entetes);
     }
 
-    @ExceptionHandler(RoleInscriptionInterditException.class)
-    public ResponseEntity<ErrorResponse> handleRoleInscriptionInterdit(RoleInscriptionInterditException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
+    // --- Requête refusée par Spring MVC ou Spring Security -----------------------------------------------------------
 
-    /** État du dossier KYC incompatible (examen en cours, déjà validé, déjà décidé) ou modification concurrente (#8). */
-    @ExceptionHandler(ConflitKycException.class)
-    public ResponseEntity<ErrorResponse> handleConflitKyc(ConflitKycException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-            .body(ErrorResponse.of(409, ex.getMessage()));
-    }
-
-    /** Pièce d'identité vide ou d'un format non accepté (#8). */
-    @ExceptionHandler(DocumentKycInvalideException.class)
-    public ResponseEntity<ErrorResponse> handleDocumentKycInvalide(DocumentKycInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /** Décision d'un administrateur refusée par le domaine : refus sans motif, motif sur une validation (#8). */
-    @ExceptionHandler(DecisionKycInvalideException.class)
-    public ResponseEntity<ErrorResponse> handleDecisionKycInvalide(DecisionKycInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /** Pièce d'identité au-delà de la taille maximale, selon le domaine (#8). */
-    @ExceptionHandler(DocumentKycTropVolumineuxException.class)
-    public ResponseEntity<ErrorResponse> handleDocumentKycTropVolumineux(DocumentKycTropVolumineuxException ex) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-            .body(ErrorResponse.of(413, ex.getMessage()));
-    }
-
-    /**
-     * État de la demande ou du litige incompatible (demande non contestable, litige déjà en cours ou tranché, retrait
-     * définitif, transition impossible, délai non écoulé) ou modification concurrente (#9).
-     */
-    @ExceptionHandler(ConflitLitigeException.class)
-    public ResponseEntity<ErrorResponse> handleConflitLitige(ConflitLitigeException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-            .body(ErrorResponse.of(409, ex.getMessage()));
-    }
-
-    /**
-     * État du séquestre incompatible (aucun paiement reçu, fonds déjà réglés, prestation non terminée, litige en cours ou
-     * tranché) ou modification concurrente (#5).
-     */
-    @ExceptionHandler(ConflitSequestreException.class)
-    public ResponseEntity<ErrorResponse> handleConflitSequestre(ConflitSequestreException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-            .body(ErrorResponse.of(409, ex.getMessage()));
-    }
-
-    /** Saisie d'un litige ou d'une décision refusée par le domaine (#9). */
-    @ExceptionHandler(LitigeInvalideException.class)
-    public ResponseEntity<ErrorResponse> handleLitigeInvalide(LitigeInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /** Message vocal vide, d'un format non accepté, illisible, sans échantillon ou trop long (#12). */
-    @ExceptionHandler(MessageVocalInvalideException.class)
-    public ResponseEntity<ErrorResponse> handleMessageVocalInvalide(MessageVocalInvalideException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, ex.getMessage()));
-    }
-
-    /** Message vocal au-delà de la taille maximale, selon le domaine ou le contrôleur (#12). */
-    @ExceptionHandler(MessageVocalTropVolumineuxException.class)
-    public ResponseEntity<ErrorResponse> handleMessageVocalTropVolumineux(MessageVocalTropVolumineuxException ex) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-            .body(ErrorResponse.of(413, ex.getMessage()));
-    }
-
-    /**
-     * Requête au-delà de {@code spring.servlet.multipart.max-file-size} ou {@code max-request-size}, refusée par le
-     * conteneur avant d'atteindre un contrôleur (#8). Même message que la limite du domaine, qui a la même valeur.
-     */
-    @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-            .body(ErrorResponse.of(413, new DocumentKycTropVolumineuxException().getMessage()));
-    }
-
-    /** Paramètre de requête ou champ de formulaire obligatoire absent ({@code conversationId} d'un message vocal…). */
-    @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, "Paramètre « " + ex.getParameterName() + " » manquant"));
-    }
-
-    @ExceptionHandler(MissingServletRequestPartException.class)
-    public ResponseEntity<ErrorResponse> handleMissingPart(MissingServletRequestPartException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, "Partie « " + ex.getRequestPartName() + " » manquante dans le formulaire multipart"));
-    }
-
-    /** Corps multipart illisible (frontière absente, flux tronqué) : erreur du client. */
-    @ExceptionHandler(MultipartException.class)
-    public ResponseEntity<ErrorResponse> handleMultipart(MultipartException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, "Formulaire multipart illisible"));
-    }
-
-    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
-    public ResponseEntity<ErrorResponse> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
-        String acceptes = ex.getSupportedMediaTypes().stream()
-            .map(Object::toString)
+    /** Contraintes du corps ({@code @Valid}) non respectées : les messages des champs en faute. */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> validation(MethodArgumentNotValidException ex, HttpServletRequest requete) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+            .map(FieldError::getDefaultMessage)
+            .filter(Objects::nonNull)
             .collect(Collectors.joining(", "));
-        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
-            .body(ErrorResponse.of(415, "Type de contenu non pris en charge" + (acceptes.isEmpty() ? "" : " : attendu " + acceptes)));
+        return reponse(CodeErreurHttp.VALIDATION_ECHOUEE,
+            message.isEmpty() ? CodeErreurHttp.VALIDATION_ECHOUEE.messageParDefaut() : message, requete);
+    }
+
+    /**
+     * Corps illisible ou champ d'un mauvais type : erreur du client (400), pas du serveur. Un champ nommé (valeur d'un
+     * mauvais type, valeur inconnue d'une énumération, texte avec un caractère nul) donne {@code VALIDATION_ECHOUEE} et
+     * un message qui nomme le champ ; pour une énumération, il liste les valeurs acceptées. La valeur reçue n'est jamais
+     * renvoyée.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> corpsIllisible(HttpMessageNotReadableException ex, HttpServletRequest requete) {
+        if (premiereCause(ex, MismatchedInputException.class) instanceof MismatchedInputException mauvaisType) {
+            String champ = champ(mauvaisType);
+            if (!champ.isEmpty()) {
+                Class<?> type = mauvaisType.getTargetType();
+                String message = "Valeur invalide pour « " + champ + " »";
+                if (type != null && type.isEnum()) {
+                    message += " : valeurs acceptées " + valeursAcceptees(type);
+                }
+                return reponse(CodeErreurHttp.VALIDATION_ECHOUEE, message, requete);
+            }
+        }
+        if (premiereCause(ex, JsonSansCaractereNul.CaractereNulException.class) instanceof JsonMappingException nul) {
+            String champ = champ(nul);
+            return reponse(CodeErreurHttp.VALIDATION_ECHOUEE, (champ.isEmpty() ? "Un texte" : "Le champ « " + champ + " »")
+                + " contient un caractère nul (U+0000), qui n'est pas accepté", requete);
+        }
+        return reponse(CodeErreurHttp.CORPS_ILLISIBLE, CodeErreurHttp.CORPS_ILLISIBLE.messageParDefaut(), requete);
     }
 
     /**
@@ -301,15 +168,169 @@ public class GlobalExceptionHandler {
      * acceptées ; la valeur reçue n'est jamais renvoyée.
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+    public ResponseEntity<ErrorResponse> parametreInvalide(MethodArgumentTypeMismatchException ex, HttpServletRequest requete) {
         String message = "Valeur invalide pour « " + ex.getName() + " »";
         Class<?> type = typeAttendu(ex);
         if (type != null && type.isEnum()) {
-            message += " : valeurs acceptées " + Arrays.stream(type.getEnumConstants())
-                .map(Object::toString)
-                .collect(Collectors.joining(", "));
+            message += " : valeurs acceptées " + valeursAcceptees(type);
         }
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ErrorResponse.of(400, message));
+        return reponse(CodeErreurHttp.PARAMETRE_INVALIDE, message, requete);
+    }
+
+    /** Paramètre de requête ou champ de formulaire obligatoire absent ({@code conversationId} d'un message vocal…). */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> parametreManquant(MissingServletRequestParameterException ex,
+                                                           HttpServletRequest requete) {
+        return reponse(CodeErreurHttp.PARAMETRE_MANQUANT, "Paramètre « " + ex.getParameterName() + " » manquant", requete);
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ErrorResponse> partieManquante(MissingServletRequestPartException ex, HttpServletRequest requete) {
+        return reponse(CodeErreurHttp.PARAMETRE_MANQUANT,
+            "Partie « " + ex.getRequestPartName() + " » manquante dans le formulaire multipart", requete);
+    }
+
+    /**
+     * Requête au-delà de {@code spring.servlet.multipart.max-file-size} ou {@code max-request-size}, refusée par le
+     * conteneur avant d'atteindre un contrôleur. Le message est celui de l'envoi visé (constat de #60) : message vocal
+     * (2 Mo), pièce d'identité (5 Mo, la limite du conteneur) ; ailleurs, un message générique.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> envoiTropVolumineux(MaxUploadSizeExceededException ex, HttpServletRequest requete) {
+        String chemin = CHEMINS.getPathWithinApplication(requete);
+        RefusMetierException limite = chemin.equals(AudioResponse.CHEMIN) || chemin.startsWith(AudioResponse.CHEMIN + "/")
+            ? new MessageVocalTropVolumineuxException()
+            : chemin.equals(SOUMISSION_KYC) ? new DocumentKycTropVolumineuxException() : null;
+        if (limite == null) {
+            return reponse(CodeErreurHttp.CONTENU_TROP_VOLUMINEUX, CodeErreurHttp.CONTENU_TROP_VOLUMINEUX.messageParDefaut(),
+                requete);
+        }
+        return refus(HttpStatus.PAYLOAD_TOO_LARGE, limite, requete);
+    }
+
+    /** Corps multipart illisible (frontière absente, flux tronqué) : erreur du client. */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ErrorResponse> multipartIllisible(MultipartException ex, HttpServletRequest requete) {
+        return reponse(CodeErreurHttp.CORPS_ILLISIBLE, "Formulaire multipart illisible", requete);
+    }
+
+    /** Type de contenu non pris en charge : 415, avec les types attendus dans le message et l'en-tête {@code Accept}. */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> typeNonSupporte(HttpMediaTypeNotSupportedException ex, HttpServletRequest requete) {
+        String acceptes = ex.getSupportedMediaTypes().stream()
+            .map(Object::toString)
+            .collect(Collectors.joining(", "));
+        return reponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, CodeErreurHttp.TYPE_CONTENU_NON_SUPPORTE.name(),
+            CodeErreurHttp.TYPE_CONTENU_NON_SUPPORTE.messageParDefaut() + (acceptes.isEmpty() ? "" : " : attendu " + acceptes),
+            requete, ex.getHeaders());
+    }
+
+    /** La route existe, pas pour cette méthode : 405, avec les méthodes acceptées dans le message et l'en-tête {@code Allow}. */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> methodeNonAutorisee(HttpRequestMethodNotSupportedException ex,
+                                                             HttpServletRequest requete) {
+        String acceptees = ex.getSupportedHttpMethods() == null ? "" : ex.getSupportedHttpMethods().stream()
+            .map(Object::toString)
+            .sorted()
+            .collect(Collectors.joining(", "));
+        return reponse(HttpStatus.METHOD_NOT_ALLOWED, CodeErreurHttp.METHODE_NON_AUTORISEE.name(),
+            CodeErreurHttp.METHODE_NON_AUTORISEE.messageParDefaut() + (acceptees.isEmpty() ? "" : " : méthodes acceptées " + acceptees),
+            requete, ex.getHeaders());
+    }
+
+    /**
+     * Refus de {@code @PreAuthorize} (rôle du jeton insuffisant) : 403. Sans ce gestionnaire, le gestionnaire générique
+     * en faisait un 500 (constaté sur les endpoints d'administration, #8 ; voir aussi #28).
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> accesRefuseParLaSecurite(AccessDeniedException ex, HttpServletRequest requete) {
+        return reponse(HttpStatus.FORBIDDEN, CodeRefus.ACCES_REFUSE.name(), "Accès refusé", requete, HttpHeaders.EMPTY);
+    }
+
+    // --- Tout le reste -------------------------------------------------------------------------------------------------
+
+    /**
+     * Toute autre exception. Une exception de Spring qui porte un statut 4xx ({@link org.springframework.web.ErrorResponse})
+     * garde son statut et ses en-têtes, avec le code et le message par défaut de ce statut : route inconnue
+     * ({@code NoResourceFoundException}, 404 {@code ROUTE_INCONNUE}, un 500 avant #28), format de réponse non acceptable
+     * (406 {@code FORMAT_NON_ACCEPTABLE}, corps JSON malgré l'en-tête {@code Accept}), en-tête obligatoire absent,
+     * validation de paramètre… Un gestionnaire dédié n'existe que pour un message plus précis. Un client qui a fermé la
+     * connexion n'attend plus rien : rien n'est écrit, et ce n'est pas une erreur du serveur. Tout le reste est une erreur
+     * interne : journalisée (ERROR, trace, identifiant de corrélation), et répondue sans aucun détail.
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> erreurNonPrevue(Exception ex, HttpServletRequest requete) {
+        if (ex instanceof org.springframework.web.ErrorResponse spring && spring.getStatusCode().is4xxClientError()) {
+            ErreurParDefaut defaut = CodeErreurHttp.pourStatut(spring.getStatusCode());
+            return reponse(spring.getStatusCode(), defaut.code(), defaut.message(), requete, spring.getHeaders());
+        }
+        if (DisconnectedClientHelper.isClientDisconnectedException(ex)) {
+            JOURNAL.debug("Client déconnecté pendant {} {} : {}", requete.getMethod(), chemin(requete), ex.toString());
+            return null;
+        }
+        HttpStatusCode statut = ex instanceof org.springframework.web.ErrorResponse spring
+            && spring.getStatusCode().is5xxServerError() ? spring.getStatusCode() : HttpStatus.INTERNAL_SERVER_ERROR;
+        String correlation = IdentifiantCorrelation.de(requete);
+        JOURNAL.error("Erreur interne {} (correlationId={}) sur {} {}", statut.value(), correlation, requete.getMethod(),
+            chemin(requete), ex);
+        ErreurParDefaut defaut = CodeErreurHttp.pourStatut(statut);
+        return reponse(statut, defaut.code(), defaut.message(), requete, HttpHeaders.EMPTY);
+    }
+
+    // --- Construction des réponses -------------------------------------------------------------------------------------
+
+    private static ResponseEntity<ErrorResponse> refus(HttpStatus statut, RefusMetierException ex, HttpServletRequest requete) {
+        return reponse(statut, ex.getCode().name(), ex.getMessage(), requete, HttpHeaders.EMPTY);
+    }
+
+    private static ResponseEntity<ErrorResponse> reponse(CodeErreurHttp code, String message, HttpServletRequest requete) {
+        return reponse(code.statut(), code.name(), message, requete, HttpHeaders.EMPTY);
+    }
+
+    /**
+     * Le type de contenu est fixé (JSON) : un corps d'erreur s'écrit même si l'en-tête {@code Accept} du client ne le
+     * prévoit pas, au lieu d'échouer à son tour (et de laisser le conteneur répondre une page d'erreur sans le format de
+     * l'API). Un refus (4xx) est journalisé en DEBUG, sans son message : il n'est pas une erreur du serveur.
+     */
+    private static ResponseEntity<ErrorResponse> reponse(HttpStatusCode statut, String code, String message,
+                                                         HttpServletRequest requete, HttpHeaders entetes) {
+        String correlation = IdentifiantCorrelation.de(requete);
+        if (statut.is4xxClientError()) {
+            JOURNAL.debug("Refus {} {} (correlationId={}) sur {} {}", statut.value(), code, correlation, requete.getMethod(),
+                chemin(requete));
+        }
+        return ResponseEntity.status(statut)
+            .headers(entetes)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(ErrorResponse.of(statut.value(), code, message, correlation));
+    }
+
+    private static String chemin(HttpServletRequest requete) {
+        return CHEMINS.getPathWithinApplication(requete);
+    }
+
+    /** Première exception de la chaîne des causes qui est du type demandé ; {@code null} sinon. */
+    private static Throwable premiereCause(Throwable erreur, Class<? extends Throwable> type) {
+        for (Throwable cause = erreur; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return cause;
+            }
+        }
+        return null;
+    }
+
+    /** Chemin du champ en faute dans le corps (« adresse.ville ») ; vide si l'erreur ne porte sur aucun champ nommé. */
+    private static String champ(JsonMappingException erreur) {
+        return erreur.getPath().stream()
+            .map(JsonMappingException.Reference::getFieldName)
+            .filter(Objects::nonNull)
+            .collect(Collectors.joining("."));
+    }
+
+    private static String valeursAcceptees(Class<?> enumeration) {
+        return Arrays.stream(enumeration.getEnumConstants())
+            .map(Object::toString)
+            .collect(Collectors.joining(", "));
     }
 
     /** Type d'un paramètre, ou de ses éléments s'il s'agit d'un tableau ou d'une collection. */
@@ -322,43 +343,5 @@ public class GlobalExceptionHandler {
             return ex.getParameter().nested().getNestedParameterType();
         }
         return type;
-    }
-
-    /**
-     * Refus de {@code @PreAuthorize} (rôle insuffisant) : 403. Sans ce gestionnaire, le gestionnaire générique
-     * ci-dessous le transformait en 500 (constaté sur les endpoints d'administration, #8 ; voir aussi #28).
-     */
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN)
-            .body(ErrorResponse.of(403, "Accès refusé"));
-    }
-
-    /**
-     * Corps JSON illisible ou valeur hors du type attendu : erreur du client (400), pas du serveur.
-     * Pour un enum, le message liste les valeurs acceptées sans renvoyer la valeur reçue.
-     */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleUnreadable(HttpMessageNotReadableException ex) {
-        String message = "Corps de requête invalide";
-        if (ex.getCause() instanceof InvalidFormatException invalide
-            && invalide.getTargetType() != null && invalide.getTargetType().isEnum()) {
-            String champ = invalide.getPath().stream()
-                .map(JsonMappingException.Reference::getFieldName)
-                .filter(Objects::nonNull)
-                .collect(Collectors.joining("."));
-            String valeurs = Arrays.stream(invalide.getTargetType().getEnumConstants())
-                .map(Object::toString)
-                .collect(Collectors.joining(", "));
-            message = "Valeur invalide pour « " + champ + " » : valeurs acceptées " + valeurs;
-        }
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ErrorResponse.of(400, message));
-    }
-
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGeneric(Exception ex) {
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-            .body(ErrorResponse.of(500, "Une erreur interne est survenue"));
     }
 }

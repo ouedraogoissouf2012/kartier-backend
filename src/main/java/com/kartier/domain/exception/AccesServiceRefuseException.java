@@ -10,6 +10,10 @@ public final class AccesServiceRefuseException extends AccesRefuseException {
         super(message);
     }
 
+    private AccesServiceRefuseException(CodeRefus code, String message) {
+        super(code, message);
+    }
+
     /** Publication par un compte qui n'est pas prestataire en base (client, administrateur, compte inconnu). */
     public static AccesServiceRefuseException reserveAuxPrestataires() {
         return new AccesServiceRefuseException("Seul un prestataire peut publier un service");
@@ -17,6 +21,6 @@ public final class AccesServiceRefuseException extends AccesRefuseException {
 
     /** Prestataire désactivé dont le jeton est encore valide (#29). */
     public static AccesServiceRefuseException compteDesactive() {
-        return new AccesServiceRefuseException("Compte désactivé");
+        return new AccesServiceRefuseException(CodeRefus.COMPTE_DESACTIVE, "Compte désactivé");
     }
 }

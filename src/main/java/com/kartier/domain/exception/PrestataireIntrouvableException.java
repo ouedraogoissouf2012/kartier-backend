@@ -11,7 +11,7 @@ public class PrestataireIntrouvableException extends RessourceIntrouvableExcepti
     private final UUID prestataireId;
 
     public PrestataireIntrouvableException(UUID prestataireId) {
-        super("Prestataire introuvable");
+        super(CodeRefus.PRESTATAIRE_INTROUVABLE, "Prestataire introuvable");
         this.prestataireId = prestataireId;
     }
 

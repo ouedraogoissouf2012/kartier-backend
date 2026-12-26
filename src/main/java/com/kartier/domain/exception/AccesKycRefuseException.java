@@ -10,6 +10,10 @@ public final class AccesKycRefuseException extends AccesRefuseException {
         super(message);
     }
 
+    private AccesKycRefuseException(CodeRefus code, String message) {
+        super(code, message);
+    }
+
     /** Soumission par un compte qui n'est pas prestataire (client, administrateur, compte inconnu). */
     public static AccesKycRefuseException reserveAuxPrestataires() {
         return new AccesKycRefuseException("Seul un prestataire peut soumettre une pièce d'identité");
@@ -22,7 +26,7 @@ public final class AccesKycRefuseException extends AccesRefuseException {
 
     /** Compte désactivé dont le jeton est encore valide (#29). */
     public static AccesKycRefuseException compteDesactive() {
-        return new AccesKycRefuseException("Compte désactivé");
+        return new AccesKycRefuseException(CodeRefus.COMPTE_DESACTIVE, "Compte désactivé");
     }
 
     /** Décision, lecture d'une pièce ou de la file d'examen par un compte qui n'est pas un administrateur actif. */

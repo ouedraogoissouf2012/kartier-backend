@@ -134,7 +134,7 @@ public final class Litige {
     public Litige escalader(Demande demande, UUID acteurId, LocalDateTime maintenant) {
         ActeurLitige acteur = acteurDe(demande, acteurId).orElseThrow(AccesLitigeRefuseException::litigeInaccessible);
         StatutLitige cible = statut.etapeSuivante().orElseThrow(() -> new ConflitLitigeException(
-            Motif.TRANSITION_IMPOSSIBLE, "Ce litige est " + statut + " : il n'a plus d'étape suivante"));
+            Motif.TRANSITION_IMPOSSIBLE, "Ce litige est " + statut.libelle() + " : il n'a plus d'étape suivante"));
         exigerTransition(cible, acteur, maintenant, "escalader ce litige");
         LocalDateTime horodatage = horodatage(maintenant);
         Builder suite = toBuilder().statut(cible);
@@ -250,7 +250,8 @@ public final class Litige {
             case CLOSED -> "il a été retiré par son auteur";
         };
         return new ConflitLitigeException(Motif.TRANSITION_IMPOSSIBLE,
-            "Ce litige ne peut pas passer de " + statut + " à " + cible + " : " + raison);
+            "Ce litige ne peut pas passer de l'étape « " + statut.libelle() + " » à l'étape « " + cible.libelle()
+                + " » : " + raison);
     }
 
     private void exigerSaDemande(Demande demande) {
@@ -275,8 +276,8 @@ public final class Litige {
                 }
             }
             case OUVERTE, ANNULEE -> throw new ConflitLitigeException(Motif.DEMANDE_NON_ACCEPTEE,
-                "Seule une demande acceptée, en cours ou terminée, peut faire l'objet d'un litige (demande "
-                    + demande.getStatut() + ")");
+                "Seule une demande acceptée, en cours ou terminée, peut faire l'objet d'un litige : cette demande est "
+                    + demande.getStatut().libelle());
         }
     }
 

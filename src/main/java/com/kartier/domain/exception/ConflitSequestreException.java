@@ -7,7 +7,7 @@ import java.util.Objects;
  * destiné à l'utilisateur. Le {@link Motif} dit pourquoi, pour les tests, les clients et le prestataire de paiement
  * (#4), qui doit réagir à un encaissement refusé.
  */
-public class ConflitSequestreException extends RuntimeException {
+public class ConflitSequestreException extends ConflitException {
 
     /** Raison du refus. */
     public enum Motif {
@@ -34,8 +34,23 @@ public class ConflitSequestreException extends RuntimeException {
     private final Motif motif;
 
     public ConflitSequestreException(Motif motif, String message) {
-        super(message);
-        this.motif = Objects.requireNonNull(motif, "motif");
+        super(code(Objects.requireNonNull(motif, "motif")), message);
+        this.motif = motif;
+    }
+
+    /** Code stable de chaque motif (#28) ; le {@code switch} exhaustif oblige à en donner un à tout nouveau motif. */
+    private static CodeRefus code(Motif motif) {
+        return switch (motif) {
+            case PAIEMENT_NON_RECU -> CodeRefus.PAIEMENT_NON_RECU;
+            case DEJA_REGLE -> CodeRefus.FONDS_DEJA_REGLES;
+            case PRESTATION_NON_TERMINEE -> CodeRefus.DEMANDE_NON_TERMINEE;
+            case LITIGE_EN_COURS -> CodeRefus.LITIGE_EN_COURS;
+            case DECISION_A_APPLIQUER -> CodeRefus.DECISION_A_APPLIQUER;
+            case MONTANT_NON_CONFORME -> CodeRefus.MONTANT_NON_CONFORME;
+            case ENCAISSEMENT_EN_DOUBLE -> CodeRefus.ENCAISSEMENT_EN_DOUBLE;
+            case SEQUESTRE_EXISTANT -> CodeRefus.SEQUESTRE_EXISTANT;
+            case MODIFICATION_CONCURRENTE -> CodeRefus.MODIFICATION_CONCURRENTE;
+        };
     }
 
     public Motif getMotif() {

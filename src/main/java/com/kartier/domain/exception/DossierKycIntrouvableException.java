@@ -6,6 +6,6 @@ package com.kartier.domain.exception;
  */
 public class DossierKycIntrouvableException extends RessourceIntrouvableException {
     public DossierKycIntrouvableException() {
-        super("Aucune pièce d'identité soumise par cet utilisateur");
+        super(CodeRefus.DOSSIER_KYC_INTROUVABLE, "Aucune pièce d'identité soumise par cet utilisateur");
     }
 }

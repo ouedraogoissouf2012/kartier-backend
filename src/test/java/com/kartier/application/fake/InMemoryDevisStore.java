@@ -45,7 +45,8 @@ public class InMemoryDevisStore implements LoadDevisPort, SaveDevisPort {
             throw new IllegalArgumentException("un devis ajouté n'a pas encore d'identifiant");
         }
         if (nouveau.getStatut().estActif() && findActifByDemandeId(nouveau.getDemandeId()).isPresent()) {
-            throw new ConflitDevisException("index unique partiel : un devis actif existe déjà pour cette demande");
+            // Index unique partiel : un devis actif existe déjà pour cette demande.
+            throw ConflitDevisException.autreDevisPropose();
         }
         Devis persiste = nouveau.toBuilder().id(UUID.randomUUID()).build();
         devis.put(persiste.getId(), persiste);
@@ -65,7 +66,8 @@ public class InMemoryDevisStore implements LoadDevisPort, SaveDevisPort {
         }
         Devis enBase = devis.get(clos.getId());
         if (enBase == null || enBase.getStatut() != StatutDevis.PROPOSE) {
-            throw new ConflitDevisException("mise à jour conditionnelle : le devis n'est plus PROPOSE en base");
+            // Mise à jour conditionnelle : le devis n'est plus PROPOSE en base.
+            throw ConflitDevisException.devisModifie();
         }
         devis.put(clos.getId(), clos);
         clotures.add(clos);

@@ -148,7 +148,8 @@ public final class Sequestre {
                     .regler(new Repartition(0, montantXof), MotifCloture.DEMANDE_ANNULEE, null, horodatage);
             }
             case HELD, RELEASED, REFUNDED, SPLIT -> throw new ConflitSequestreException(Motif.ENCAISSEMENT_EN_DOUBLE,
-                "Un autre paiement est déjà enregistré pour ce séquestre (" + statut + ") : ce second paiement n'est pas enregistré");
+                "Un autre paiement est déjà enregistré pour ce séquestre (" + statut.libelle()
+                    + ") : ce second paiement n'est pas enregistré");
         });
     }
 
@@ -223,12 +224,12 @@ public final class Sequestre {
             case CANCELLED -> throw new ConflitSequestreException(Motif.PAIEMENT_NON_RECU,
                 "La demande a été annulée avant tout paiement : il n'y a rien à libérer");
             case RELEASED, REFUNDED, SPLIT -> throw new ConflitSequestreException(Motif.DEJA_REGLE,
-                "Les fonds de cette demande ont déjà été réglés (" + statut + ") : c'est définitif");
+                "Les fonds de cette demande ont déjà été réglés (" + statut.libelle() + ") : c'est définitif");
         }
         switch (demande.getStatut()) {
             case TERMINEE -> { }
             case OUVERTE, EN_COURS, ANNULEE -> throw new ConflitSequestreException(Motif.PRESTATION_NON_TERMINEE,
-                "La prestation n'est pas terminée (demande " + demande.getStatut()
+                "La prestation n'est pas terminée (demande " + demande.getStatut().libelle()
                     + ") : les fonds restent bloqués jusqu'à ce que le prestataire la termine");
         }
         switch (situation.etat()) {

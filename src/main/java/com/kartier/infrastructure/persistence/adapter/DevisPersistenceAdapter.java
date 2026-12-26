@@ -56,8 +56,7 @@ public class DevisPersistenceAdapter implements LoadDevisPort, SaveDevisPort {
             return toDomain(repository.saveAndFlush(toEntity(devis)));
         } catch (DataIntegrityViolationException violation) {
             if (estUneViolationDUnicite(violation)) {
-                throw new ConflitDevisException(
-                    "Un autre devis vient d'être proposé pour cette demande : rechargez-la avant de recommencer");
+                throw ConflitDevisException.autreDevisPropose();
             }
             throw violation;
         }
@@ -71,7 +70,7 @@ public class DevisPersistenceAdapter implements LoadDevisPort, SaveDevisPort {
         }
         int modifies = repository.cloturerSiPropose(devis.getId(), devis.getStatut(), devis.getClotureLe());
         if (modifies == 0) {
-            throw new ConflitDevisException("Ce devis vient d'être modifié : rechargez-le avant de recommencer");
+            throw ConflitDevisException.devisModifie();
         }
         return devis;
     }

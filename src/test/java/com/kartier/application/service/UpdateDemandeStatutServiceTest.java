@@ -5,6 +5,8 @@ import com.kartier.application.fake.InMemoryPositionSuiviStore;
 import com.kartier.application.fake.RecordingNotificationPort;
 import com.kartier.application.port.in.UpdateDemandeStatutUseCase.Command;
 import com.kartier.domain.exception.AccesDemandeRefuseException;
+import com.kartier.domain.exception.CodeRefus;
+import com.kartier.domain.exception.RefusMetierException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
@@ -23,6 +25,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
  * Changement de statut d'une demande (#21) : seul un participant agit, selon la machine d'états du
@@ -148,12 +151,21 @@ class UpdateDemandeStatutServiceTest {
     }
 
     @Test
-    @DisplayName("une demande introuvable est refusée sans notification")
+    @DisplayName("demande inconnue : le même refus (403) qu'une demande d'autrui, rien n'est enregistré ni notifié (#28)")
     void demandeIntrouvable() {
-        assertThatThrownBy(() -> service.execute(new Command(DEMANDE, PRESTATAIRE, StatutDemande.EN_COURS)))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Demande introuvable");
+        demandes.existe(demande(StatutDemande.OUVERTE, CLIENT, PRESTATAIRE));
+
+        Throwable inconnue = catchThrowable(() -> service.execute(new Command(UUID.randomUUID(), PRESTATAIRE, StatutDemande.EN_COURS)));
+        Throwable dAutrui = catchThrowable(() -> service.execute(new Command(DEMANDE, INTRUS, StatutDemande.EN_COURS)));
+
+        // Anti-énumération (#22, ADR 0007) : un tiers ne distingue pas une demande inexistante d'une demande d'autrui.
+        assertThat(inconnue).isExactlyInstanceOf(AccesDemandeRefuseException.class).hasMessage("Demande inaccessible");
+        assertThat(dAutrui).isExactlyInstanceOf(AccesDemandeRefuseException.class).hasMessage("Demande inaccessible");
+        assertThat(((RefusMetierException) inconnue).getCode()).isEqualTo(CodeRefus.ACCES_REFUSE);
+        assertThat(((RefusMetierException) dAutrui).getCode()).isEqualTo(CodeRefus.ACCES_REFUSE);
+        assertThat(demandes.sauvegardes()).isEmpty();
         assertThat(notifications.envoyees()).isEmpty();
+        assertThat(positions.effacements()).isEmpty();
     }
 
     @Test

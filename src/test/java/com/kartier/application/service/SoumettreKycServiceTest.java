@@ -194,7 +194,7 @@ class SoumettreKycServiceTest {
     void modificationConcurrente() {
         dossiers.existe(dossier(StatutKyc.REJECTED));
         stockage.existe(ANCIENNE_CLE, PiecesIdentite.jpeg());
-        dossiers.echouerAuProchainEnregistrement(new ConflitKycException("le dossier vient d'être modifié"));
+        dossiers.echouerAuProchainEnregistrement(ConflitKycException.dossierModifie());
 
         assertThatThrownBy(() -> service.execute(new Command(PRESTATAIRE, PiecesIdentite.pdf())))
             .isInstanceOf(ConflitKycException.class);

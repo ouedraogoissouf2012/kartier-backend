@@ -1,6 +1,7 @@
 package com.kartier.domain.model;
 
 import com.kartier.domain.exception.AccesDemandeRefuseException;
+import com.kartier.domain.exception.CodeRefus;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -85,36 +86,51 @@ class DemandeTest {
         @CsvSource({"OUVERTE, EN_COURS", "OUVERTE, ANNULEE", "EN_COURS, TERMINEE", "TERMINEE, OUVERTE"})
         @DisplayName("un utilisateur étranger à la demande est refusé, même pour une transition inexistante")
         void tiersRefuse(StatutDemande depart, StatutDemande cible) {
+            // Même refus qu'une demande inexistante (UpdateDemandeStatutService, #28) : rien n'apprend au tiers qu'elle existe.
             assertThatThrownBy(() -> demande(depart).changerStatut(INTRUS, cible))
-                .isInstanceOf(AccesDemandeRefuseException.class);
+                .isInstanceOf(AccesDemandeRefuseException.class)
+                .hasMessage("Demande inaccessible")
+                .extracting(erreur -> ((AccesDemandeRefuseException) erreur).getCode()).isEqualTo(CodeRefus.ACCES_REFUSE);
         }
 
         @ParameterizedTest(name = "le client tente {0} → {1}")
-        @CsvSource({"OUVERTE, EN_COURS", "EN_COURS, TERMINEE"})
-        @DisplayName("le client ne peut ni accepter sa propre demande ni la déclarer terminée")
-        void clientNePeutPasAccepterNiTerminer(StatutDemande depart, StatutDemande cible) {
+        @CsvSource({"OUVERTE, EN_COURS, Le client de la demande ne peut pas l'accepter",
+            "EN_COURS, TERMINEE, Le client de la demande ne peut pas la terminer"})
+        @DisplayName("le client ne peut ni accepter sa propre demande ni la déclarer terminée : message sans nom de statut (#28)")
+        void clientNePeutPasAccepterNiTerminer(StatutDemande depart, StatutDemande cible, String message) {
             assertThatThrownBy(() -> demande(depart).changerStatut(CLIENT, cible))
-                .isInstanceOf(AccesDemandeRefuseException.class);
+                .isInstanceOf(AccesDemandeRefuseException.class)
+                .hasMessage(message)
+                .extracting(erreur -> ((AccesDemandeRefuseException) erreur).getCode()).isEqualTo(CodeRefus.ACCES_REFUSE);
         }
 
-        @ParameterizedTest(name = "{0} → {1}")
+        @ParameterizedTest(name = "{0} → {1} : « {2} »")
         @CsvSource({
-            "OUVERTE,  OUVERTE", "OUVERTE,  TERMINEE", "EN_COURS, OUVERTE", "EN_COURS, ANNULEE",
-            "TERMINEE, OUVERTE", "TERMINEE, ANNULEE", "ANNULEE,  OUVERTE", "ANNULEE,  EN_COURS",
+            "OUVERTE,  OUVERTE,  Cette demande est déjà ouverte",
+            "OUVERTE,  TERMINEE, Une demande ouverte ne peut pas être terminée",
+            "EN_COURS, OUVERTE,  Une demande en cours ne peut pas être rouverte",
+            "EN_COURS, EN_COURS, Cette demande est déjà en cours",
+            "EN_COURS, ANNULEE,  Une demande en cours ne peut pas être annulée",
+            "TERMINEE, OUVERTE,  Cette demande est terminée : son statut ne peut plus changer",
+            "TERMINEE, ANNULEE,  Cette demande est terminée : son statut ne peut plus changer",
+            "ANNULEE,  OUVERTE,  Cette demande est annulée : son statut ne peut plus changer",
+            "ANNULEE,  EN_COURS, Cette demande est annulée : son statut ne peut plus changer",
         })
-        @DisplayName("transition inexistante demandée par un participant : refus explicite")
-        void transitionInexistante(StatutDemande depart, StatutDemande cible) {
+        @DisplayName("transition inexistante demandée par un participant : 409 typé, message présentable sans nom de statut (#28)")
+        void transitionInexistante(StatutDemande depart, StatutDemande cible, String message) {
             assertThatThrownBy(() -> demande(depart).changerStatut(PRESTATAIRE, cible))
                 .isInstanceOf(TransitionStatutInvalideException.class)
-                .hasMessageContaining(depart.name())
-                .hasMessageContaining(cible.name());
+                .hasMessage(message)
+                .extracting(erreur -> ((TransitionStatutInvalideException) erreur).getCode())
+                .isEqualTo(CodeRefus.TRANSITION_STATUT_INVALIDE);
         }
 
         @Test
         @DisplayName("statut cible absent : refus explicite")
         void cibleAbsente() {
             assertThatThrownBy(() -> demande(StatutDemande.OUVERTE).changerStatut(PRESTATAIRE, null))
-                .isInstanceOf(TransitionStatutInvalideException.class);
+                .isInstanceOf(TransitionStatutInvalideException.class)
+                .hasMessage("Le nouveau statut de la demande est obligatoire");
         }
     }
 

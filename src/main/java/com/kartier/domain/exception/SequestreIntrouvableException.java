@@ -6,6 +6,6 @@ package com.kartier.domain.exception;
  */
 public class SequestreIntrouvableException extends RessourceIntrouvableException {
     public SequestreIntrouvableException() {
-        super("Aucun séquestre sur cette demande : aucun devis n'y a été accepté");
+        super(CodeRefus.SEQUESTRE_INTROUVABLE, "Aucun séquestre sur cette demande : aucun devis n'y a été accepté");
     }
 }

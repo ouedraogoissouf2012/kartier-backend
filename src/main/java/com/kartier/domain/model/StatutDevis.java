@@ -11,6 +11,16 @@ public enum StatutDevis {
     REFUSE,
     REMPLACE;
 
+    /** Libellé présentable dans un message à l'utilisateur (#28) : « ce devis a déjà été refusé ». */
+    public String libelle() {
+        return switch (this) {
+            case PROPOSE -> "proposé";
+            case ACCEPTE -> "accepté";
+            case REFUSE -> "refusé";
+            case REMPLACE -> "remplacé";
+        };
+    }
+
     /**
      * Un devis actif occupe sa demande : il y en a au plus un par demande (index unique partiel
      * {@code ux_devis_actif_par_demande}, migration V13, à garder aligné sur cette méthode).

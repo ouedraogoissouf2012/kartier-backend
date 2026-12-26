@@ -3,6 +3,7 @@ package com.kartier.application.service;
 import com.kartier.application.port.in.GetPrestataireProfileUseCase;
 import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.ProfilePort;
+import com.kartier.domain.exception.UtilisateurIntrouvableException;
 import com.kartier.domain.model.PrestataireProfile;
 import com.kartier.domain.model.User;
 import org.springframework.stereotype.Service;
@@ -33,8 +34,8 @@ public class GetPrestataireProfileService implements GetPrestataireProfileUseCas
 
     @Override
     public PrestataireProfile execute(UUID prestataireId) {
-        User user = loadUserPort.findById(prestataireId)
-            .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
+        // Identifiant inconnu : 404 (#28). Le contrôle du rôle et des données de contact du profil public relève de #81.
+        User user = loadUserPort.findById(prestataireId).orElseThrow(UtilisateurIntrouvableException::new);
 
         LocalDateTime maintenant = LocalDateTime.now(horloge);
         String quartierNom = user.getQuartierId() != null

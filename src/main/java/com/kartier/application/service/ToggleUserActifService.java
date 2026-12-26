@@ -3,6 +3,8 @@ package com.kartier.application.service;
 import com.kartier.application.port.in.ToggleUserActifUseCase;
 import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.UpdateUserPort;
+import com.kartier.domain.exception.AccesUtilisateurRefuseException;
+import com.kartier.domain.exception.UtilisateurIntrouvableException;
 import com.kartier.domain.model.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,11 +25,10 @@ public class ToggleUserActifService implements ToggleUserActifUseCase {
 
     @Override
     public User execute(UUID userId) {
-        User user = loadUserPort.findById(userId)
-            .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable : " + userId));
+        User user = loadUserPort.findById(userId).orElseThrow(UtilisateurIntrouvableException::new);
 
         if (user.isAdmin()) {
-            throw new IllegalStateException("Impossible de modifier le statut d'un administrateur");
+            throw AccesUtilisateurRefuseException.administrateurNonModifiable();
         }
 
         // Seule l'activation change : vérification, identité et dates sont conservées (#26).
