@@ -177,14 +177,14 @@ class HeatmapParcoursIT extends AvecPostgresReel {
         JsonNode premiere = lire(admin, "7j");
         String calculeLe = premiere.get("calculeLe").asText();
         assertThat(cellule(premiere, cocody).get("demandes").asLong()).isEqualTo(1);
-        assertThat(statistiques.getPrepareStatementCount()).as("calcul : administrateur + heatmap").isEqualTo(2);
+        assertThat(statistiques.getPrepareStatementCount()).as("calcul : vérification de session (#29) + administrateur + heatmap").isEqualTo(3);
 
         creerDemande("PLOMBERIE", 0.2, null);
         statistiques.clear();
         JsonNode servie = lire(admin, "7j");
         assertThat(servie.get("calculeLe").asText()).isEqualTo(calculeLe);
         assertThat(cellule(servie, cocody).get("demandes").asLong()).as("calcul servi tel quel").isEqualTo(1);
-        assertThat(statistiques.getPrepareStatementCount()).as("lecture servie : l'administrateur seulement").isEqualTo(1);
+        assertThat(statistiques.getPrepareStatementCount()).as("lecture servie : vérification de session (#29) + administrateur").isEqualTo(2);
 
         JsonNode trenteJours = lire(admin, "30j");
         assertThat(cellule(trenteJours, cocody).get("demandes").asLong()).as("30j : sa propre entrée").isEqualTo(2);
@@ -198,7 +198,7 @@ class HeatmapParcoursIT extends AvecPostgresReel {
         assertThat(LocalDateTime.parse(recalculee.get("calculeLe").asText()))
             .isAfterOrEqualTo(LocalDateTime.parse(calculeLe).plusHours(1));
         assertThat(cellule(recalculee, cocody).get("demandes").asLong()).isEqualTo(2);
-        assertThat(statistiques.getPrepareStatementCount()).isEqualTo(2);
+        assertThat(statistiques.getPrepareStatementCount()).as("recalcul : vérification de session (#29) + administrateur + heatmap").isEqualTo(3);
     }
 
     @Test
@@ -218,8 +218,8 @@ class HeatmapParcoursIT extends AvecPostgresReel {
         JsonNode heatmap = lire(admin, "90j");
 
         assertThat(cellule(heatmap, premier).get("demandes").asLong()).isEqualTo(3);
-        assertThat(statistiques.getPrepareStatementCount()).as("instructions préparées").isEqualTo(2);
-        assertThat(statistiques.getQueryExecutionCount()).as("requêtes exécutées (la heatmap)").isEqualTo(1);
+        assertThat(statistiques.getPrepareStatementCount()).as("instructions préparées (vérification de session (#29) + administrateur + heatmap)").isEqualTo(3);
+        assertThat(statistiques.getQueryExecutionCount()).as("requêtes exécutées (état du compte, #29, + la heatmap)").isEqualTo(2);
         assertThat(statistiques.getEntityLoadCount()).as("entités chargées (l'administrateur)").isEqualTo(1);
     }
 
