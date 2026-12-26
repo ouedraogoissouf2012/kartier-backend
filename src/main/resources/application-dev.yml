@@ -1,0 +1,18 @@
+# Profil dev (#34), pour un poste de développement : SPRING_PROFILES_ACTIVE=dev. Valeurs locales par défaut, journaux de
+# l'application en DEBUG, documentation de l'API publiée (/swagger-ui.html). Jamais en production. Aucun secret ici :
+# JWT_SECRET, DB_PASSWORD et les clés KYC restent obligatoires. Voir docs/configuration.md.
+spring:
+  datasource:
+    # Base PostgreSQL locale ; DB_URL et DB_USERNAME la remplacent.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/kartier_db}
+    username: ${DB_USERNAME:postgres}
+
+kartier:
+  cors:
+    # Client web local (serveur de développement Angular sur 4200 ; 3000 en second) ; KARTIER_CORS_ORIGINES les remplace.
+    origines-autorisees: ${KARTIER_CORS_ORIGINES:${KARTIER_WS_ORIGINES:http://localhost:4200,http://localhost:3000}}
+    exiger-https: false
+
+logging:
+  level:
+    com.kartier: DEBUG
