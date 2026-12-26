@@ -47,8 +47,10 @@ Les définitions reposent sur la machine d'états (#21) : seul le prestataire fa
    dates sans type et PostgreSQL refuse `:debut IS NULL` (« could not determine data type of parameter », mesuré en IT).
    Plan mesuré (e2e, requête préparée, 48 000 demandes de 400 prestataires, 24 000 devis acceptés) : demandes lues par
    `idx_demandes_prestataire` (120 lignes) dans les deux cas ; devis lus par `ux_devis_actif_par_demande` pour `tout`
-   (447 pages, 1,7 à 3,6 ms), mais par un parcours complet de `devis` pour `30j` (370 pages sur 375, 5,9 à 8,9 ms) : à ce
-   volume, le planificateur juge la table entière moins chère que 120 accès par index.
+   (447 pages, 1,5 à 3,6 ms), mais par un parcours complet de `devis` pour `30j` (370 pages sur 375, 5,9 à 9,9 ms) : à ce
+   volume, le planificateur juge la table entière moins chère que 120 accès par index. À dix fois ce volume (480 000
+   demandes, 240 000 devis), plus aucun parcours séquentiel : `30j` 471 pages (0,8 ms), `tout` 452 pages (1,6 ms). Le coût
+   suit le nombre de demandes du prestataire, pas la taille des tables : aucun index ajouté.
 2. **[à valider] Période : tout l'historique par défaut, fenêtres glissantes de 7, 30, 90 jours.** Même ensemble fermé que
    la heatmap (ADR 0004). Le défaut `tout` garde le sens historique de l'endpoint (le web l'affiche comme « Demandes que vos
    clients vous ont adressées sur Kartier »). Code inconnu : 400 avec les valeurs acceptées, sans la valeur reçue ;
@@ -90,8 +92,9 @@ Les définitions reposent sur la machine d'états (#21) : seul le prestataire fa
 | `tauxAcceptation` | `int`, 0 sans demande | `Integer`, `null` sans demande ayant une issue |
 | `periode`, `debut`, `fin`, `demandesEnAttente`, `demandesEnCours`, `demandesAnnulees`, `montantDevisAcceptesXof` | — | **ajoutés** |
 
-- **Web** (`kartier-frontend`) : lit `totalDemandes` et `demandesTerminees` seulement, sans paramètre : aucun changement de
-  comportement ; l'interface `StatistiquesApi` déclare encore `demandesRefusees` (type seulement, jamais lu).
+- **Web** (`kartier-frontend`) : lit `totalDemandes` et `demandesTerminees` seulement, sans paramètre : aucune adaptation
+  nécessaire, la page profil affichera enfin ces deux compteurs (même sens : tout l'historique) au lieu de « Statistiques
+  indisponibles » ; l'interface `StatistiquesApi` déclare encore `demandesRefusees` (type seulement, jamais lu).
 - **Mobile** (`kartier-mobile`) : lit les cinq anciens champs avec `?? 0`. Sans mise à jour, la tuile « Refusées »
   affichera **0** en permanence, et « Taux d'acceptation » **0 %** pour un prestataire sans demande tranchée (au lieu
   d'une absence). « Acceptées » comprend désormais les terminées. À adapter : tuile « Annulées », taux absent, éventuellement
