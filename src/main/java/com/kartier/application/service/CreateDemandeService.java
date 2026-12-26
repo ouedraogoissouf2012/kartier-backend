@@ -17,7 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
  * écriture (#24) : l'appelant doit être un client actif, quel que soit le rôle inscrit dans son jeton ; le prestataire
  * visé, s'il y en a un, un prestataire actif. L'appelant est contrôlé d'abord : un compte refusé n'apprend rien de celui
  * qu'il vise. Ces deux contrôles établissent le rôle de chaque participant, sur lequel reposent toutes les actions
- * suivantes sur la demande (statut, devis, litiges, séquestre, suivi, revue). Voir l'ADR 0007.
+ * suivantes sur la demande (statut, devis, litiges, séquestre, suivi, revue). Voir l'ADR 0007. La position, facultative,
+ * est ensuite contrôlée par le domaine à la construction de la demande ({@code Demande.Builder#build}, #33) : un compte
+ * refusé n'apprend rien de la validité de sa saisie.
  */
 @Service
 @Transactional

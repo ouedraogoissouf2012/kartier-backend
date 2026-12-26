@@ -2,9 +2,9 @@ package com.kartier.web.dto.response;
 
 import com.kartier.domain.model.CategorieService;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
+/** @param tarif francs CFA entiers (#33) ; {@code null} : prix à discuter */
 public record ServiceOffertResponse(
     UUID id,
     UUID prestataireId,
@@ -15,7 +15,7 @@ public record ServiceOffertResponse(
     CategorieService categorie,
     String titre,
     String description,
-    BigDecimal tarif,
+    Long tarif,
     boolean disponible,
     Double distanceKm,
     boolean prestataireVerifie

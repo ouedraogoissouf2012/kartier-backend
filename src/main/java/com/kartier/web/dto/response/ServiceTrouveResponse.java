@@ -31,7 +31,7 @@ public record ServiceTrouveResponse(
     CategorieService categorie,
     String titre,
     String description,
-    BigDecimal tarif,
+    Long tarif,
     boolean disponible,
     Double distanceKm,
     boolean prestataireVerifie,
@@ -40,7 +40,7 @@ public record ServiceTrouveResponse(
 ) {
 
     /**
-     * @param rayonKm         rayon effectif de la recherche (5 si la requête n'en donnait pas de positif)
+     * @param rayonKm         rayon de la recherche, de plus de 0 à 50 km (5 si la requête n'en donnait pas)
      * @param trustScore      Trust Score du prestataire (0 à 100) ; {@code null} s'il n'est pas calculé, faute
      *                        d'historique : la métrique vaut alors la valeur neutre 50
      * @param demandesEnCours demandes du prestataire en cours, tous clients confondus
@@ -83,7 +83,7 @@ public record ServiceTrouveResponse(
             s.getCategorie(),
             s.getTitre(),
             s.getDescription(),
-            s.getTarif(),
+            TarifHttp.francsCfa(s.getTarif()),
             s.isDisponible(),
             s.getDistanceKm(),
             s.isPrestataireVerifie(),

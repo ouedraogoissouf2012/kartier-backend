@@ -1,9 +1,14 @@
 package com.kartier.domain.model;
 
-import java.math.BigDecimal;
+import com.kartier.domain.vo.Tarif;
+
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+/**
+ * Service publié par un prestataire. Son tarif est un {@link Tarif} (francs CFA entiers, bornés, #33) ou {@code null}
+ * (prix à discuter) : un tarif invalide n'existe pas.
+ */
 public class ServiceOffert {
 
     private UUID id;
@@ -15,7 +20,7 @@ public class ServiceOffert {
     private CategorieService categorie;
     private String titre;
     private String description;
-    private BigDecimal tarif;
+    private Tarif tarif;
     private boolean disponible;
     private Double distanceKm;
     private boolean prestataireVerifie;
@@ -35,7 +40,8 @@ public class ServiceOffert {
     public CategorieService getCategorie() { return categorie; }
     public String getTitre() { return titre; }
     public String getDescription() { return description; }
-    public BigDecimal getTarif() { return tarif; }
+    /** @return le tarif, ou {@code null} si le prix est à discuter */
+    public Tarif getTarif() { return tarif; }
     public boolean isDisponible() { return disponible; }
     public Double getDistanceKm() { return distanceKm; }
     public boolean isPrestataireVerifie() { return prestataireVerifie; }
@@ -53,7 +59,7 @@ public class ServiceOffert {
         public Builder categorie(CategorieService c) { s.categorie = c; return this; }
         public Builder titre(String titre) { s.titre = titre; return this; }
         public Builder description(String d) { s.description = d; return this; }
-        public Builder tarif(BigDecimal t) { s.tarif = t; return this; }
+        public Builder tarif(Tarif t) { s.tarif = t; return this; }
         public Builder disponible(boolean d) { s.disponible = d; return this; }
         public Builder distanceKm(Double d) { s.distanceKm = d; return this; }
         public Builder prestataireVerifie(boolean v) { s.prestataireVerifie = v; return this; }

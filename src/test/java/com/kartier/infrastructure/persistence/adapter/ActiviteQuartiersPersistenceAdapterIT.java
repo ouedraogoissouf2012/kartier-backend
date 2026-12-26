@@ -128,19 +128,18 @@ class ActiviteQuartiersPersistenceAdapterIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("sans latitude ou sans longitude, ou hors de toute zone : comptées à part, sur aucun quartier")
+    @DisplayName("sans position, ou hors de toute zone : comptées à part, sur aucun quartier (une coordonnée seule n'existe plus, V27)")
     void horsCarte() {
         UUID angre = quartier("Angré", 0, 0, 2.0);
         demande(0, 0, "OUVERTE", MENAGE, dedans);
-        demandeSansCoordonnees(true, false, PLOMBERIE);
-        demandeSansCoordonnees(false, true, MENAGE);
-        demandeSansCoordonnees(false, false, MENAGE);
+        demandeSansPosition(PLOMBERIE);
+        demandeSansPosition(MENAGE);
         demande(0, 5, "OUVERTE", CUISINE, dedans);
         demande(0, -5, "ANNULEE", MENAGE, dedans);
 
         ActiviteQuartiers activite = adapter.loadEntre(debut, fin);
 
-        assertThat(activite.horsCarte()).isEqualTo(new DemandesHorsCarte(3, 2));
+        assertThat(activite.horsCarte()).isEqualTo(new DemandesHorsCarte(2, 2));
         assertThat(parQuartier(activite).get(angre).demandesParCategorie()).containsOnly(entry(MENAGE, 1L));
     }
 
@@ -312,12 +311,11 @@ class ActiviteQuartiersPersistenceAdapterIT extends AvecPostgresReel {
         return id;
     }
 
-    private void demandeSansCoordonnees(boolean avecLatitude, boolean avecLongitude, CategorieService categorie) {
+    private void demandeSansPosition(CategorieService categorie) {
         jdbc.update("""
-            INSERT INTO demandes (id, client_id, categorie, titre, latitude, longitude, statut, created_at, updated_at)
-            VALUES (?, ?, ?, 'Intervention', ?, ?, 'OUVERTE', ?, ?)
-            """, UUID.randomUUID(), client, categorie.name(), avecLatitude ? latitude(0) : null,
-            avecLongitude ? longitude(0) : null, ts(dedans), ts(dedans));
+            INSERT INTO demandes (id, client_id, categorie, titre, statut, created_at, updated_at)
+            VALUES (?, ?, ?, 'Intervention', 'OUVERTE', ?, ?)
+            """, UUID.randomUUID(), client, categorie.name(), ts(dedans), ts(dedans));
     }
 
     private void noteDuClient(UUID demande, int note, LocalDateTime reveleeLe) {

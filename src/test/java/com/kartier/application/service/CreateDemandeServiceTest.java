@@ -6,6 +6,7 @@ import com.kartier.application.fake.RecordingNotificationPort;
 import com.kartier.application.fake.Utilisateurs;
 import com.kartier.application.port.in.CreateDemandeUseCase.Command;
 import com.kartier.domain.exception.AccesDemandeRefuseException;
+import com.kartier.domain.exception.CoordonneesInvalidesException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Notification;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Map;
@@ -165,6 +167,48 @@ class CreateDemandeServiceTest {
         assertRefuse(commande(CLIENT, PRESTATAIRE_DESACTIVE), "Compte désactivé");
     }
 
+    @Test
+    @DisplayName("sans coordonnées : la demande est enregistrée sans position (#33)")
+    void sansCoordonnees() {
+        service.execute(commande(CLIENT, PRESTATAIRE, null, null));
+
+        assertThat(demandes.sauvegardes()).singleElement().satisfies(d -> {
+            assertThat(d.getLatitude()).isNull();
+            assertThat(d.getLongitude()).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("coordonnées aux bornes (pôles, antiméridien) : enregistrées telles quelles (#33)")
+    void coordonneesAuxBornes() {
+        service.execute(commande(CLIENT, null, -90.0, 180.0));
+
+        assertThat(demandes.sauvegardes()).singleElement().satisfies(d -> {
+            assertThat(d.getLatitude()).isEqualTo(-90.0);
+            assertThat(d.getLongitude()).isEqualTo(180.0);
+        });
+    }
+
+    @ParameterizedTest(name = "({0}, {1})")
+    @CsvSource(nullValues = "absente", value = {
+        "5.35, absente", "absente, -3.98", "90.000001, -3.98", "-91, -3.98", "5.35, 180.000001", "5.35, -181",
+        "NaN, -3.98", "5.35, NaN", "Infinity, -3.98", "5.35, -Infinity",
+    })
+    @DisplayName("coordonnée seule, hors bornes ou non finie : refusée (400), rien n'est enregistré ni notifié (#33)")
+    void coordonneesInvalides(Double latitude, Double longitude) {
+        assertThatThrownBy(() -> service.execute(commande(CLIENT, PRESTATAIRE, latitude, longitude)))
+            .isInstanceOf(CoordonneesInvalidesException.class);
+        assertThat(demandes.sauvegardes()).isEmpty();
+        assertThat(notifications.envoyees()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("l'accès est contrôlé avant la saisie : un compte refusé n'apprend rien de la validité de ses coordonnées (#33)")
+    void accesAvantCoordonnees() {
+        assertRefuse(commande(PRESTATAIRE, null, 91.0, 0.0), "Seul un client peut créer une demande");
+        assertRefuse(commande(CLIENT, INCONNU, 91.0, 0.0), "Prestataire inaccessible");
+    }
+
     private void assertRefuse(Command commande, String message) {
         assertThatThrownBy(() -> service.execute(commande))
             .isInstanceOf(AccesDemandeRefuseException.class)
@@ -174,6 +218,10 @@ class CreateDemandeServiceTest {
     }
 
     private static Command commande(UUID clientId, UUID prestataireId) {
+        return commande(clientId, prestataireId, 5.35, -3.98);
+    }
+
+    private static Command commande(UUID clientId, UUID prestataireId, Double latitude, Double longitude) {
         return new Command(
             clientId,
             prestataireId,
@@ -181,7 +229,7 @@ class CreateDemandeServiceTest {
             "Fuite sous l'évier",
             "L'eau coule depuis ce matin",
             "Cocody, Abidjan",
-            5.35,
-            -3.98);
+            latitude,
+            longitude);
     }
 }

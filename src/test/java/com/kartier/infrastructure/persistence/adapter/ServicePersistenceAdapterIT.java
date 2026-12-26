@@ -4,6 +4,7 @@ import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.ServiceOffert;
 import com.kartier.domain.model.matching.RayonRecherche;
 import com.kartier.domain.vo.GeoLocation;
+import com.kartier.domain.vo.Tarif;
 import com.kartier.support.AvecPostgresReel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,7 +17,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -153,7 +153,7 @@ class ServicePersistenceAdapterIT extends AvecPostgresReel {
         UUID prestataire = prestataire(quartier, true, true, "PRESTATAIRE");
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO services_offerts (id, prestataire_id, categorie, titre, description, tarif, disponible, created_at) "
-            + "VALUES (?, ?, 'ELECTRICITE', 'Pose de prises', 'Matériel fourni', 12500.50, TRUE, ?)", id, prestataire, CREE_LE);
+            + "VALUES (?, ?, 'ELECTRICITE', 'Pose de prises', 'Matériel fourni', 12500, TRUE, ?)", id, prestataire, CREE_LE);
 
         ServiceOffert trouve = adapter.findCandidats(centre, new RayonRecherche(5.0), null, 500).get(0);
 
@@ -162,7 +162,7 @@ class ServicePersistenceAdapterIT extends AvecPostgresReel {
         assertThat(trouve.getCategorie()).isEqualTo(CategorieService.ELECTRICITE);
         assertThat(trouve.getTitre()).isEqualTo("Pose de prises");
         assertThat(trouve.getDescription()).isEqualTo("Matériel fourni");
-        assertThat(trouve.getTarif()).isEqualByComparingTo(new BigDecimal("12500.50"));
+        assertThat(trouve.getTarif()).isEqualTo(new Tarif(12_500));
         assertThat(trouve.isDisponible()).isTrue();
         assertThat(trouve.getCreatedAt()).isEqualTo(CREE_LE);
         assertThat(trouve.getPrestataireNom()).isEqualTo("Prestataire " + prestataire);

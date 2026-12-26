@@ -6,6 +6,7 @@ import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.ServiceOffert;
 import com.kartier.domain.model.matching.RayonRecherche;
 import com.kartier.domain.vo.GeoLocation;
+import com.kartier.domain.vo.Tarif;
 import com.kartier.infrastructure.persistence.entity.ServiceOffertEntity;
 import com.kartier.infrastructure.persistence.repository.ServiceOffertJpaRepository;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +14,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -81,7 +81,7 @@ public class ServicePersistenceAdapter implements LoadServicePort, SaveServicePo
             .categorie(CategorieService.valueOf((String) ligne[2]))
             .titre((String) ligne[3])
             .description((String) ligne[4])
-            .tarif((BigDecimal) ligne[5])
+            .tarif(tarif(ligne[5]))
             .disponible((Boolean) ligne[6])
             .createdAt(dateHeure(ligne[7]))
             .prestataireNom((String) ligne[8])
@@ -99,6 +99,11 @@ public class ServicePersistenceAdapter implements LoadServicePort, SaveServicePo
 
     private static Double nombre(Object valeur) {
         return valeur == null ? null : ((Number) valeur).doubleValue();
+    }
+
+    /** Colonne {@code tarif} (BIGINT, V27) : francs CFA entiers, ou {@code null} (prix à discuter). */
+    private static Tarif tarif(Object valeur) {
+        return valeur == null ? null : new Tarif(((Number) valeur).longValue());
     }
 
     private static LocalDateTime dateHeure(Object valeur) {

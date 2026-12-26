@@ -7,6 +7,13 @@ import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
+/**
+ * Corps de {@code POST /api/v1/demandes}. Le client est celui du jeton.
+ *
+ * <p>{@code latitude} et {@code longitude} (WGS 84, degrés décimaux) : facultatives, mais ensemble. Seul leur type est
+ * contrôlé ici ; le point lui-même (bornes, valeurs finies, l'une sans l'autre) est jugé par le domaine
+ * ({@code GeoLocation}, #33), avec le même code {@code COORDONNEES_INVALIDES} que la recherche et le suivi.
+ */
 public record CreateDemandeRequest(
     UUID prestataireId,
 

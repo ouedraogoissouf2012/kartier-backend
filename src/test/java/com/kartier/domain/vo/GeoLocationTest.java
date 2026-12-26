@@ -69,4 +69,57 @@ class GeoLocationTest {
         assertThat(plateau.distanceKmTo(cocody)).isCloseTo(4.97, within(0.05));
         assertThat(plateau.distanceKmTo(plateau)).isZero();
     }
+
+    @ParameterizedTest(name = "({0}, {1}) → ({2}, {3}) : {4} km")
+    @CsvSource({
+        // Antipodes : la moitié d'un grand cercle, π × 6 371 km.
+        "5.32, -4.02, -5.32, 175.98, 20015.086796",
+        "0, 0, 0, 180, 20015.086796",
+        "90, 0, -90, 0, 20015.086796",
+        // Pôle et équateur : un quart de grand cercle.
+        "90, 0, 0, 0, 10007.543398",
+        // Le pôle est un seul point, quelle que soit sa longitude ; l'antiméridien aussi.
+        "90, -180, 90, 75, 0",
+        "-90, 10, -90, -170, 0",
+        "0, 180, 0, -180, 0",
+    })
+    @DisplayName("points extrêmes (antipodes, pôles, antiméridien) : la distance reste un nombre, jamais NaN")
+    void distancesExtremes(double latitude1, double longitude1, double latitude2, double longitude2, double km) {
+        double distance = new GeoLocation(latitude1, longitude1).distanceKmTo(new GeoLocation(latitude2, longitude2));
+
+        assertThat(distance).isCloseTo(km, within(1e-6));
+    }
+
+    @Test
+    @DisplayName("position facultative : aucune coordonnée, aucune position")
+    void positionAbsente() {
+        assertThat(GeoLocation.facultative(null, null)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "({0}, {1})")
+    @CsvSource({"5.3364, -4.0267", "90, 180", "-90, -180", "0, 0"})
+    @DisplayName("position facultative : les deux coordonnées d'un point de la Terre, acceptées telles quelles")
+    void positionComplete(double latitude, double longitude) {
+        assertThat(GeoLocation.facultative(latitude, longitude)).contains(new GeoLocation(latitude, longitude));
+    }
+
+    @Test
+    @DisplayName("position facultative : une coordonnée seule ne désigne aucun point, refusée")
+    void coordonneeSeule() {
+        assertThatThrownBy(() -> GeoLocation.facultative(5.3364, null))
+            .isInstanceOf(CoordonneesInvalidesException.class)
+            .hasMessage("Coordonnées incomplètes : la latitude et la longitude vont ensemble");
+        assertThatThrownBy(() -> GeoLocation.facultative(null, -4.0267))
+            .isInstanceOf(CoordonneesInvalidesException.class)
+            .hasMessage("Coordonnées incomplètes : la latitude et la longitude vont ensemble");
+    }
+
+    @Test
+    @DisplayName("position facultative : les deux coordonnées, l'une hors bornes ou non finie, refusées comme un point")
+    void positionHorsBornes() {
+        assertThatThrownBy(() -> GeoLocation.facultative(90.000001, 0.0))
+            .hasMessage("Latitude invalide : un nombre compris entre -90 et 90 est attendu");
+        assertThatThrownBy(() -> GeoLocation.facultative(0.0, Double.POSITIVE_INFINITY))
+            .hasMessage("Longitude invalide : un nombre compris entre -180 et 180 est attendu");
+    }
 }

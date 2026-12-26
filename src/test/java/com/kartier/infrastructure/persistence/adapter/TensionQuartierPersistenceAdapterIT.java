@@ -109,13 +109,11 @@ class TensionQuartierPersistenceAdapterIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("demande sans latitude ou sans longitude : rattachée à aucun quartier")
+    @DisplayName("demande sans position : rattachée à aucun quartier (une coordonnée seule n'existe plus, V27)")
     void sansCoordonnees() {
         UUID quartier = quartier("Angré", 0, 0, 2.0);
         demande(0, 0, "OUVERTE", DEDANS);
-        demandeSansCoordonnees(true, false);
-        demandeSansCoordonnees(false, true);
-        demandeSansCoordonnees(false, false);
+        demandeSansPosition();
 
         assertThat(demandesDe(quartier)).isEqualTo(1);
     }
@@ -242,12 +240,11 @@ class TensionQuartierPersistenceAdapterIT extends AvecPostgresReel {
             """, UUID.randomUUID(), client, latitude(kmNord), longitude(kmEst), statut, ts(creeeLe), ts(creeeLe));
     }
 
-    private void demandeSansCoordonnees(boolean avecLatitude, boolean avecLongitude) {
+    private void demandeSansPosition() {
         jdbc.update("""
-            INSERT INTO demandes (id, client_id, categorie, titre, latitude, longitude, statut, created_at, updated_at)
-            VALUES (?, ?, 'PLOMBERIE', 'Fuite sous l''évier', ?, ?, 'OUVERTE', ?, ?)
-            """, UUID.randomUUID(), client, avecLatitude ? latitude(0) : null, avecLongitude ? longitude(0) : null,
-            ts(DEDANS), ts(DEDANS));
+            INSERT INTO demandes (id, client_id, categorie, titre, statut, created_at, updated_at)
+            VALUES (?, ?, 'PLOMBERIE', 'Fuite sous l''évier', 'OUVERTE', ?, ?)
+            """, UUID.randomUUID(), client, ts(DEDANS), ts(DEDANS));
     }
 
     private UUID utilisateur(String role, UUID quartier, boolean actif) {

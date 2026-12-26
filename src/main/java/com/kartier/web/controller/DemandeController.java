@@ -44,7 +44,9 @@ public class DemandeController {
     @Operation(summary = "Créer une demande de service (CLIENT)",
         description = "Le client est celui du jeton ; prestataireId est facultatif. 403 si le jeton n'a pas le rôle CLIENT, "
             + "si le compte n'est pas un client actif en base, ou si prestataireId ne désigne pas un prestataire actif "
-            + "(« Prestataire inaccessible », même réponse que le compte soit inexistant, d'un autre rôle ou désactivé) (#24).")
+            + "(« Prestataire inaccessible », même réponse que le compte soit inexistant, d'un autre rôle ou désactivé) (#24). "
+            + "latitude et longitude : ensemble ou pas du tout, dans [-90, 90] et [-180, 180] ; sinon 400 "
+            + "COORDONNEES_INVALIDES, contrôlé après l'accès (#33).")
     public ResponseEntity<DemandeResponse> create(
         @Valid @RequestBody CreateDemandeRequest request,
         Authentication auth
