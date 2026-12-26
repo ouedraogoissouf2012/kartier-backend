@@ -17,14 +17,6 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     boolean existsByEmail(String email);
     long countByRole(UserRole role);
 
-    /** Identifiants des administrateurs actifs, du plus ancien compte au plus récent (#9 : notifications des litiges). */
-    @Query("""
-        SELECT u.id FROM UserEntity u
-        WHERE u.role = com.kartier.domain.model.UserRole.ADMIN AND u.actif = true
-        ORDER BY u.createdAt, u.id
-        """)
-    List<UUID> findIdsAdministrateursActifs();
-
     /**
      * Première page de tous les comptes (administration) : l'inscription la plus récente d'abord ; l'identifiant départage
      * deux inscriptions de même date, pour un ordre total (#32, ADR 0013).
@@ -39,4 +31,12 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
         ORDER BY u.createdAt DESC, u.id DESC
         """)
     List<UserEntity> findPlusRecentsApres(@Param("date") LocalDateTime date, @Param("id") UUID id, Limit limite);
+
+    /** Identifiants des administrateurs actifs, du plus ancien compte au plus récent (#9 : notifications des litiges). */
+    @Query("""
+        SELECT u.id FROM UserEntity u
+        WHERE u.role = com.kartier.domain.model.UserRole.ADMIN AND u.actif = true
+        ORDER BY u.createdAt, u.id
+        """)
+    List<UUID> findIdsAdministrateursActifs();
 }

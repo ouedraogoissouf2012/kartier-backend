@@ -1,6 +1,5 @@
 package com.kartier.application.fake;
 
-import com.kartier.application.fake.PagesEnMemoire.Sens;
 import com.kartier.application.port.out.LoadAdministrateursPort;
 import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.SaveUserPort;
@@ -54,7 +53,7 @@ public class InMemoryUserStore implements LoadUserPort, SaveUserPort, UpdateUser
     /** Comme la requête réelle : l'inscription la plus récente d'abord (date, puis identifiant), par pages (#32). */
     @Override
     public Tranche<User> findAll(Pagination pagination) {
-        return PagesEnMemoire.page(users.values(), User::getCreatedAt, User::getId, Sens.DECROISSANT, pagination);
+        return PagesEnMemoire.page(users.values(), User::getCreatedAt, User::getId, PagesEnMemoire.Sens.DECROISSANT, pagination);
     }
 
     @Override
