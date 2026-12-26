@@ -148,6 +148,18 @@ class CodesRefusTest {
             assertThat(messages).hasSize(20).allSatisfy(CodesRefusTest::presentable);
         }
 
+        @ParameterizedTest(name = "{0} → {1} : « {2} »")
+        @CsvSource({
+            "OUVERTE,  EN_COURS, Une demande ouverte ne peut pas être acceptée",
+            "OUVERTE,  TERMINEE, Une demande ouverte ne peut pas être terminée",
+            "EN_COURS, OUVERTE,  Une demande en cours ne peut pas être rouverte",
+            "EN_COURS, ANNULEE,  Une demande en cours ne peut pas être annulée"})
+        @DisplayName("transition depuis un statut non final : ce que la transition ferait de la demande, pour chaque cible")
+        void participeDeChaqueCible(StatutDemande depart, StatutDemande cible, String message) {
+            // OUVERTE → EN_COURS est permise par la machine d'états : le message reste défini si elle change.
+            assertThat(new TransitionStatutInvalideException(depart, cible).getMessage()).isEqualTo(message);
+        }
+
         @Test
         @DisplayName("transition réservée à l'autre participant : message lisible pour chaque acteur et chaque cible")
         void transitionsReservees() {

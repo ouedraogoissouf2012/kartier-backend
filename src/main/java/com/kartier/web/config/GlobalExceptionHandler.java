@@ -28,7 +28,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
-import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -39,8 +38,6 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
-import org.springframework.web.servlet.NoHandlerFoundException;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.util.DisconnectedClientHelper;
 import org.springframework.web.util.UrlPathHelper;
 
@@ -228,12 +225,6 @@ public class GlobalExceptionHandler {
             requete, ex.getHeaders());
     }
 
-    /** Aucun format de réponse acceptable pour le client : 406. Le corps reste du JSON, comme toute erreur. */
-    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
-    public ResponseEntity<ErrorResponse> formatNonAcceptable(HttpMediaTypeNotAcceptableException ex, HttpServletRequest requete) {
-        return reponse(CodeErreurHttp.FORMAT_NON_ACCEPTABLE, CodeErreurHttp.FORMAT_NON_ACCEPTABLE.messageParDefaut(), requete);
-    }
-
     /** La route existe, pas pour cette méthode : 405, avec les méthodes acceptées dans le message et l'en-tête {@code Allow}. */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorResponse> methodeNonAutorisee(HttpRequestMethodNotSupportedException ex,
@@ -245,12 +236,6 @@ public class GlobalExceptionHandler {
         return reponse(HttpStatus.METHOD_NOT_ALLOWED, CodeErreurHttp.METHODE_NON_AUTORISEE.name(),
             CodeErreurHttp.METHODE_NON_AUTORISEE.messageParDefaut() + (acceptees.isEmpty() ? "" : " : méthodes acceptées " + acceptees),
             requete, ex.getHeaders());
-    }
-
-    /** Aucune route ne correspond à l'adresse : 404 (avant #28, le gestionnaire générique en faisait un 500). */
-    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
-    public ResponseEntity<ErrorResponse> routeInconnue(Exception ex, HttpServletRequest requete) {
-        return reponse(CodeErreurHttp.ROUTE_INCONNUE, CodeErreurHttp.ROUTE_INCONNUE.messageParDefaut(), requete);
     }
 
     /**
@@ -265,8 +250,11 @@ public class GlobalExceptionHandler {
     // --- Tout le reste -------------------------------------------------------------------------------------------------
 
     /**
-     * Toute autre exception. Une exception de Spring qui porte un statut 4xx ({@link org.springframework.web.ErrorResponse} :
-     * en-tête obligatoire absent, validation de paramètre…) garde son statut et ses en-têtes. Un client qui a fermé la
+     * Toute autre exception. Une exception de Spring qui porte un statut 4xx ({@link org.springframework.web.ErrorResponse})
+     * garde son statut et ses en-têtes, avec le code et le message par défaut de ce statut : route inconnue
+     * ({@code NoResourceFoundException}, 404 {@code ROUTE_INCONNUE}, un 500 avant #28), format de réponse non acceptable
+     * (406 {@code FORMAT_NON_ACCEPTABLE}, corps JSON malgré l'en-tête {@code Accept}), en-tête obligatoire absent,
+     * validation de paramètre… Un gestionnaire dédié n'existe que pour un message plus précis. Un client qui a fermé la
      * connexion n'attend plus rien : rien n'est écrit, et ce n'est pas une erreur du serveur. Tout le reste est une erreur
      * interne : journalisée (ERROR, trace, identifiant de corrélation), et répondue sans aucun détail.
      */
