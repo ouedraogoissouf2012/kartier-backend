@@ -4,18 +4,20 @@ import com.kartier.application.port.in.*;
 import com.kartier.domain.model.Evaluation;
 import com.kartier.domain.model.PrestataireProfile;
 import com.kartier.domain.model.User;
-import com.kartier.infrastructure.persistence.repository.DemandeJpaRepository;
+import com.kartier.domain.model.statistiques.PeriodeStatistiques;
 import com.kartier.web.dto.request.UpdateProfileRequest;
 import com.kartier.web.dto.response.ErrorResponse;
 import com.kartier.web.dto.response.PrestataireProfileResponse;
 import com.kartier.web.dto.response.PrestataireStatsResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,7 +32,7 @@ public class UserController {
 
     private final GetPrestataireProfileUseCase getProfileUseCase;
     private final UpdateProfileUseCase updateProfileUseCase;
-    private final DemandeJpaRepository demandeRepository;
+    private final GetStatistiquesPrestataireUseCase getStatistiquesPrestataireUseCase;
 
     @GetMapping("/{id}/profile")
     @Operation(summary = "Voir le profil d'un prestataire")
@@ -59,15 +61,31 @@ public class UserController {
     }
 
     @GetMapping("/me/stats")
-    @Operation(summary = "Statistiques du prestataire connecté")
-    public ResponseEntity<PrestataireStatsResponse> mesStats(Authentication auth) {
-        UUID myId = UUID.fromString(auth.getName());
-        long total     = demandeRepository.countByPrestataireId(myId);
-        long acceptees = demandeRepository.countByPrestataireIdAndStatut(myId, "ACCEPTEE");
-        long terminees = demandeRepository.countByPrestataireIdAndStatut(myId, "TERMINEE");
-        long refusees  = demandeRepository.countByPrestataireIdAndStatut(myId, "REFUSEE");
-        int taux = total > 0 ? (int) ((acceptees + terminees) * 100 / total) : 0;
-        return ResponseEntity.ok(new PrestataireStatsResponse(total, acceptees, terminees, refusees, taux));
+    @PreAuthorize("hasRole('PRESTATAIRE')")
+    @Operation(
+        summary = "Statistiques d'activité du prestataire connecté (PRESTATAIRE)",
+        description = """
+            Tous les chiffres portent sur les demandes adressées au prestataire et reçues (date de création) pendant la \
+            période, chacune dans son statut au moment du calcul ; jamais les demandes d'un autre prestataire, celles \
+            adressées à personne, ni celles où il est client. Période : tout l'historique (tout, par défaut) ou fenêtre \
+            glissante de 7, 30 ou 90 jours qui finit à l'instant du calcul (fin), bornes incluses (debut, null pour tout). \
+            totalDemandes = demandesEnAttente (OUVERTE) + demandesEnCours (EN_COURS) + demandesTerminees (TERMINEE) + \
+            demandesAnnulees (ANNULEE : refusées par le prestataire ou retirées par le client avant acceptation, \
+            indiscernables tant que l'auteur d'une transition n'est pas conservé, #56). demandesAcceptees = en cours + \
+            terminées. tauxAcceptation = 100 × acceptées / (acceptées + annulées), entier arrondi vers le bas ; null si \
+            aucune demande n'a reçu d'issue ; les annulations du client y comptent : c'est une borne basse. \
+            montantDevisAcceptesXof : somme des devis acceptés de ces demandes, sauf annulées, en francs CFA ; ce n'est \
+            pas un revenu (aucun paiement ne transite par Kartier sans prestataire de paiement, #4 ; un litige peut \
+            rembourser le client). Une seule requête d'agrégation. 400 si periode est hors de tout, 7j, 30j, 90j ; 403 \
+            pour un jeton d'un autre rôle.""")
+    public ResponseEntity<PrestataireStatsResponse> mesStats(
+        @Parameter(description = "Période : tout (par défaut), 7j, 30j ou 90j")
+        @RequestParam(value = "periode", defaultValue = PeriodeStatistiques.CODE_PAR_DEFAUT) String periode,
+        Authentication auth
+    ) {
+        GetStatistiquesPrestataireUseCase.Query query = new GetStatistiquesPrestataireUseCase.Query(
+            UUID.fromString(auth.getName()), PeriodeStatistiques.depuisCode(periode));
+        return ResponseEntity.ok(PrestataireStatsResponse.from(getStatistiquesPrestataireUseCase.execute(query)));
     }
 
     /**
