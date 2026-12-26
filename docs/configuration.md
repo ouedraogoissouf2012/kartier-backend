@@ -188,3 +188,12 @@ ORDER BY d.created_at;
 ```
 
 Un service trouvé peut être retiré (`UPDATE services_offerts SET disponible = FALSE WHERE id = …`). Une demande trouvée se traite au cas par cas : son prestataire désigné agit encore comme tel **sur cette demande** (devis, statut, suivi), et elle peut porter un devis accepté, un séquestre ou un litige ; une demande `OUVERTE` sans devis accepté peut simplement être annulée.
+
+## Erreurs et identifiant de corrélation (#28)
+Toute réponse de l'API porte l'en-tête `X-Correlation-Id` (un UUID tiré par le serveur ; celui qu'enverrait le client est ignoré), et tout corps d'erreur le répète dans son champ `correlationId`, avec un `code` stable (contrat : [`adr/0009-contrat-des-erreurs.md`](adr/0009-contrat-des-erreurs.md) et l'OpenAPI). Une erreur interne (5xx) est journalisée en **ERROR**, avec la trace complète :
+
+```
+… ERROR … [3f2a1c4e-…] … GlobalExceptionHandler : Erreur interne 500 (correlationId=3f2a1c4e-…) sur POST /api/v1/…
+```
+
+Pour retrouver la trace d'une erreur signalée par un utilisateur, chercher l'identifiant qu'il transmet dans le journal : `logging.pattern.correlation` (`application.yml`) l'écrit sur **chaque** ligne de la requête, y compris celles de Hibernate (erreur SQL d'origine). Un refus (4xx) n'est journalisé qu'en DEBUG, sans son message. Une configuration de journalisation remplacée (`logback-spring.xml`, agrégateur de journaux) doit garder la valeur MDC `correlationId`.
