@@ -2,6 +2,8 @@ package com.kartier.domain.model;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -60,6 +62,27 @@ class UserTest {
         assertThat(original.isVerifie()).isTrue();
         assertThat(original.isActif()).isTrue();
         assertThat(original.getNom()).isEqualTo("Yao Kouassi");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(UserRole.class)
+    @DisplayName("isClient, isPrestataire, isAdmin : chacun n'est vrai que pour son rôle (#24)")
+    void chaqueRoleSeReconnaitSeul(UserRole role) {
+        User user = utilisateurDontChaqueChampEstRenseigne().toBuilder().role(role).build();
+
+        assertThat(user.isClient()).isEqualTo(role == UserRole.CLIENT);
+        assertThat(user.isPrestataire()).isEqualTo(role == UserRole.PRESTATAIRE);
+        assertThat(user.isAdmin()).isEqualTo(role == UserRole.ADMIN);
+    }
+
+    @Test
+    @DisplayName("sans rôle : ni client, ni prestataire, ni administrateur")
+    void sansRole() {
+        User user = utilisateurDontChaqueChampEstRenseigne().toBuilder().role(null).build();
+
+        assertThat(user.isClient()).isFalse();
+        assertThat(user.isPrestataire()).isFalse();
+        assertThat(user.isAdmin()).isFalse();
     }
 
     private static User utilisateurDontChaqueChampEstRenseigne() {

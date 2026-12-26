@@ -15,12 +15,18 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Demandes de service (#24, ADR 0007). La création et les deux listes sont réservées au rôle du jeton ; la création est
+ * contrôlée à nouveau en base par le use case (appelant et prestataire visé). Le changement de statut n'a pas de filtre
+ * de rôle : la participation à la demande décide (domaine, #21).
+ */
 @RestController
 @RequestMapping("/api/v1/demandes")
 @RequiredArgsConstructor
@@ -34,7 +40,11 @@ public class DemandeController {
     private final UpdateDemandeStatutUseCase updateDemandeStatutUseCase;
 
     @PostMapping
-    @Operation(summary = "Créer une demande de service (client uniquement)")
+    @PreAuthorize("hasRole('CLIENT')")
+    @Operation(summary = "Créer une demande de service (CLIENT)",
+        description = "Le client est celui du jeton ; prestataireId est facultatif. 403 si le jeton n'a pas le rôle CLIENT, "
+            + "si le compte n'est pas un client actif en base, ou si prestataireId ne désigne pas un prestataire actif "
+            + "(« Prestataire inaccessible », même réponse que le compte soit inexistant, d'un autre rôle ou désactivé) (#24).")
     public ResponseEntity<DemandeResponse> create(
         @Valid @RequestBody CreateDemandeRequest request,
         Authentication auth
@@ -56,7 +66,8 @@ public class DemandeController {
     }
 
     @GetMapping("/mes-demandes")
-    @Operation(summary = "Mes demandes (client) — triées par date décroissante")
+    @PreAuthorize("hasRole('CLIENT')")
+    @Operation(summary = "Mes demandes (CLIENT) — triées par date décroissante")
     public ResponseEntity<List<DemandeResponse>> mesDemandes(Authentication auth) {
         UUID clientId = UUID.fromString(auth.getName());
         List<DemandeResponse> list = getDemandesClientUseCase.execute(clientId)
@@ -65,7 +76,8 @@ public class DemandeController {
     }
 
     @GetMapping("/recues")
-    @Operation(summary = "Demandes reçues (prestataire) — triées par date décroissante")
+    @PreAuthorize("hasRole('PRESTATAIRE')")
+    @Operation(summary = "Demandes reçues (PRESTATAIRE) — triées par date décroissante")
     public ResponseEntity<List<DemandeResponse>> demandesRecues(Authentication auth) {
         UUID prestataireId = UUID.fromString(auth.getName());
         List<DemandeResponse> list = getDemandesRecuesUseCase.execute(prestataireId)
@@ -74,7 +86,7 @@ public class DemandeController {
     }
 
     @PutMapping("/{id}/statut")
-    @Operation(summary = "Mettre à jour le statut d'une demande")
+    @Operation(summary = "Mettre à jour le statut d'une demande (son client ou son prestataire, selon la transition)")
     public ResponseEntity<DemandeResponse> updateStatut(
         @PathVariable UUID id,
         @Valid @RequestBody UpdateDemandeStatutRequest request,
