@@ -24,18 +24,8 @@ public class UpdateProfileService implements UpdateProfileUseCase {
         User existing = loadUserPort.findById(command.userId())
             .orElseThrow(() -> new RuntimeException("Utilisateur introuvable"));
 
-        User updated = User.builder()
-            .id(existing.getId())
-            .nom(command.nom() != null ? command.nom() : existing.getNom())
-            .email(existing.getEmail())
-            .telephone(command.telephone() != null ? command.telephone() : existing.getTelephone())
-            .password(existing.getPassword())
-            .role(existing.getRole())
-            .photoUrl(command.photoUrl() != null ? command.photoUrl() : existing.getPhotoUrl())
-            .quartierId(command.quartierId() != null ? command.quartierId() : existing.getQuartierId())
-            .actif(existing.isActif())
-            .build();
-
-        return updateUserPort.update(updated);
+        // Le domaine ne change que les champs du profil : vérification, activation, rôle et dates sont conservés (#26).
+        return updateUserPort.update(
+            existing.modifierProfil(command.nom(), command.telephone(), command.photoUrl(), command.quartierId()));
     }
 }

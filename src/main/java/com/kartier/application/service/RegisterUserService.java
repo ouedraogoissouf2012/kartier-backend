@@ -42,16 +42,8 @@ public class RegisterUserService implements RegisterUserUseCase {
             throw new UserAlreadyExistsException(command.email());
         }
 
-        User user = User.builder()
-            .nom(command.nom())
-            .email(command.email())
-            .telephone(command.telephone())
-            .password(passwordEncoder.encode(command.password()))
-            .role(command.role())
-            .actif(true)
-            .build();
-
-        User saved = saveUserPort.save(user);
+        User saved = saveUserPort.save(User.inscrire(
+            command.nom(), command.email(), command.telephone(), passwordEncoder.encode(command.password()), command.role()));
         String token = generateTokenPort.generateToken(saved);
 
         return new Result(

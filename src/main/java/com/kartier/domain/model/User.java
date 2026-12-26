@@ -3,7 +3,19 @@ package com.kartier.domain.model;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+/**
+ * Compte d'un utilisateur.
+ *
+ * <p>Le code applicatif ne le construit jamais champ par champ : un compte neuf naît d'une fabrique ({@link #inscrire},
+ * {@link #nouvelAdministrateur}) et chaque modification passe par une méthode métier qui renvoie une nouvelle version
+ * en conservant tous les champs qu'elle ne vise pas. Une reconstruction manuelle finit par oublier un champ :
+ * c'est ainsi que la modification du profil et la bascule de l'activation remettaient « vérifié » à faux (#26).
+ * Le {@link Builder} reste réservé au domaine, à l'adapter de persistance qui relit un compte en base, et aux tests ;
+ * {@code UtilisateurArchitectureTest} l'interdit ailleurs.
+ */
 public class User {
+
+    private static final String NOM_ADMINISTRATEUR = "Administrateur";
 
     private UUID id;
     private String nom;
@@ -46,6 +58,75 @@ public class User {
             .updatedAt(updatedAt);
     }
 
+    // Fabriques : un compte neuf, sans identifiant ni dates (attribués à l'enregistrement)
+
+    /**
+     * Compte ouvert par l'inscription publique : actif et non vérifié (seul un administrateur vérifie un compte), sans
+     * photo ni quartier. Le contrôle du rôle ouvert à l'inscription reste au use case (#20).
+     *
+     * @param empreinteMotDePasse le mot de passe déjà haché, jamais en clair
+     */
+    public static User inscrire(String nom, String email, String telephone, String empreinteMotDePasse, UserRole role) {
+        return builder()
+            .nom(nom)
+            .email(email)
+            .telephone(telephone)
+            .password(empreinteMotDePasse)
+            .role(role)
+            .actif(true)
+            .build();
+    }
+
+    /**
+     * Administrateur créé par l'amorçage (#23) : actif, non vérifié, sans téléphone, photo ni quartier.
+     *
+     * @param empreinteMotDePasse le mot de passe déjà haché, jamais en clair
+     */
+    public static User nouvelAdministrateur(String email, String empreinteMotDePasse) {
+        return builder()
+            .nom(NOM_ADMINISTRATEUR)
+            .email(email)
+            .password(empreinteMotDePasse)
+            .role(UserRole.ADMIN)
+            .actif(true)
+            .build();
+    }
+
+    // Modifications : chacune renvoie une nouvelle version et conserve tout ce qu'elle ne vise pas (#26)
+
+    /**
+     * Profil modifié par son titulaire : nom, téléphone, photo et quartier ; un argument {@code null} garde la valeur
+     * actuelle. Ni l'email, ni le mot de passe, ni le rôle, ni l'activation, ni la vérification, ni les dates ne changent.
+     */
+    public User modifierProfil(String nouveauNom, String nouveauTelephone, String nouvellePhotoUrl, UUID nouveauQuartierId) {
+        return toBuilder()
+            .nom(nouveauNom != null ? nouveauNom : nom)
+            .telephone(nouveauTelephone != null ? nouveauTelephone : telephone)
+            .photoUrl(nouvellePhotoUrl != null ? nouvellePhotoUrl : photoUrl)
+            .quartierId(nouveauQuartierId != null ? nouveauQuartierId : quartierId)
+            .build();
+    }
+
+    /** Compte désactivé s'il était actif, réactivé sinon ; rien d'autre ne change. */
+    public User basculerActivation() {
+        return toBuilder().actif(!actif).build();
+    }
+
+    /** Compte vérifié s'il ne l'était pas, vérification retirée sinon ; rien d'autre ne change. */
+    public User basculerVerification() {
+        return toBuilder().verifie(!verifie).build();
+    }
+
+    /**
+     * Compte réactivé avec un nouveau mot de passe : c'est ainsi que l'amorçage déverrouille un administrateur
+     * verrouillé par V12 (#23). Rien d'autre ne change.
+     *
+     * @param empreinteMotDePasse le nouveau mot de passe déjà haché, jamais en clair
+     */
+    public User reactiver(String empreinteMotDePasse) {
+        return toBuilder().password(empreinteMotDePasse).actif(true).build();
+    }
+
     // Méthodes métier
     public boolean isClient() {
         return UserRole.CLIENT.equals(this.role);
@@ -57,10 +138,6 @@ public class User {
 
     public boolean isAdmin() {
         return UserRole.ADMIN.equals(this.role);
-    }
-
-    public void desactiver() {
-        this.actif = false;
     }
 
     // Getters

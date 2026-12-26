@@ -5,7 +5,6 @@ import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.SaveUserPort;
 import com.kartier.application.port.out.UpdateUserPort;
 import com.kartier.domain.model.User;
-import com.kartier.domain.model.UserRole;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,13 +45,7 @@ public class AmorcerAdministrateurService implements AmorcerAdministrateurUseCas
 
         Optional<User> existant = loadUserPort.findByEmail(command.email());
         if (existant.isEmpty()) {
-            saveUserPort.save(User.builder()
-                .nom("Administrateur")
-                .email(command.email())
-                .password(passwordEncoder.encode(command.motDePasse()))
-                .role(UserRole.ADMIN)
-                .actif(true)
-                .build());
+            saveUserPort.save(User.nouvelAdministrateur(command.email(), passwordEncoder.encode(command.motDePasse())));
             return Resultat.CREE;
         }
 
@@ -65,10 +58,7 @@ public class AmorcerAdministrateurService implements AmorcerAdministrateurUseCas
             return Resultat.DEJA_ACTIF;
         }
         // Un administrateur ne peut être désactivé que par V12 (ToggleUserActif refuse les admins) : c'est un verrouillage.
-        updateUserPort.update(compte.toBuilder()
-            .password(passwordEncoder.encode(command.motDePasse()))
-            .actif(true)
-            .build());
+        updateUserPort.update(compte.reactiver(passwordEncoder.encode(command.motDePasse())));
         return Resultat.REACTIVE;
     }
 }

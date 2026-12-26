@@ -3,9 +3,12 @@ package com.kartier.application.service;
 import com.kartier.application.fake.InMemoryUserStore;
 import com.kartier.application.fake.Utilisateurs;
 import com.kartier.domain.model.User;
+import com.kartier.domain.model.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.UUID;
 
@@ -13,9 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ce service perd aujourd'hui « vérifié » et la date de mise à jour (#26) : ces deux champs sont
- * exclus des comparaisons ci-dessous pour ne pas figer le défaut. La révocation des jetons d'un
- * compte désactivé relève de #29.
+ * Activation et désactivation d'un compte par l'administrateur : seule l'activation change, tout le reste du compte
+ * (vérification, identité, quartier, dates) est conservé ; le service perdait « vérifié » et la date de mise à jour
+ * (#26). La révocation des jetons d'un compte désactivé relève de #29.
  */
 class ToggleUserActifServiceTest {
 
@@ -40,17 +43,33 @@ class ToggleUserActifServiceTest {
         assertThat(users.misesAJour()).hasSize(2);
     }
 
-    @Test
-    @DisplayName("l'identité du compte est conservée (nom, email, mot de passe, rôle, quartier, création)")
-    void conserveLIdentite() {
-        users.existe(Utilisateurs.prestataire(ID));
+    @ParameterizedTest(name = "{0}, actif={1}, vérifié={2}")
+    @CsvSource({
+        "PRESTATAIRE, true, true", "PRESTATAIRE, true, false", "PRESTATAIRE, false, true", "PRESTATAIRE, false, false",
+        "CLIENT, true, true", "CLIENT, false, false"})
+    @DisplayName("seule l'activation change : vérification, identité, quartier et dates sont conservés (#26)")
+    void seuleLActivationChange(UserRole role, boolean actif, boolean verifie) {
+        users.existe(compte(role, actif, verifie));
 
         User resultat = service.execute(ID);
 
-        assertThat(resultat)
+        assertThat(resultat.isActif()).isEqualTo(!actif);
+        assertThat(users.findById(ID)).get()
             .usingRecursiveComparison()
-            .ignoringFields("actif", "verifie", "updatedAt")
-            .isEqualTo(Utilisateurs.prestataire(ID));
+            .ignoringFields("actif")
+            .isEqualTo(compte(role, actif, verifie));
+        assertThat(users.misesAJour()).singleElement().isSameAs(resultat);
+    }
+
+    @Test
+    @DisplayName("deux bascules rendent le compte strictement identique à l'original")
+    void deuxBasculesRendentLOriginal() {
+        users.existe(compte(UserRole.PRESTATAIRE, true, true));
+
+        service.execute(ID);
+        service.execute(ID);
+
+        assertThat(users.findById(ID)).get().usingRecursiveComparison().isEqualTo(compte(UserRole.PRESTATAIRE, true, true));
     }
 
     @Test
@@ -69,5 +88,11 @@ class ToggleUserActifServiceTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining(ID.toString());
         assertThat(users.misesAJour()).isEmpty();
+    }
+
+    /** Une nouvelle instance à chaque appel : la comparaison ne peut pas porter sur un objet partagé avec le service. */
+    private static User compte(UserRole role, boolean actif, boolean verifie) {
+        User base = role == UserRole.CLIENT ? Utilisateurs.client(ID) : Utilisateurs.prestataire(ID);
+        return base.toBuilder().actif(actif).verifie(verifie).build();
     }
 }

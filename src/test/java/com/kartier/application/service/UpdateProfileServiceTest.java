@@ -7,6 +7,8 @@ import com.kartier.domain.model.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.UUID;
 
@@ -14,13 +16,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ce service perd aujourd'hui « vérifié », la date de création et la date de mise à jour (#26) :
- * ces champs sont exclus des comparaisons ci-dessous pour ne pas figer le défaut.
+ * Modification du profil par son titulaire ({@code PUT /users/me}). Un champ absent de la commande garde sa valeur ;
+ * tout ce que le profil ne vise pas (email, mot de passe, rôle, activation, vérification, dates) est conservé à
+ * l'identique : le service perdait « vérifié », la date de création et la date de mise à jour (#26).
  */
 class UpdateProfileServiceTest {
 
     private static final UUID ID = UUID.randomUUID();
     private static final UUID NOUVEAU_QUARTIER = UUID.randomUUID();
+    /** Les seuls champs qu'une modification du profil peut changer. */
+    private static final String[] CHAMPS_DU_PROFIL = {"nom", "telephone", "photoUrl", "quartierId"};
 
     private InMemoryUserStore users;
     private UpdateProfileService service;
@@ -29,12 +34,13 @@ class UpdateProfileServiceTest {
     void setUp() {
         users = new InMemoryUserStore();
         service = new UpdateProfileService(users, users);
-        users.existe(Utilisateurs.prestataire(ID));
     }
 
     @Test
     @DisplayName("les champs fournis remplacent les anciens")
     void remplaceLesChampsFournis() {
+        users.existe(prestataire(true, true));
+
         User resultat = service.execute(new Command(ID, "Yao K.", "0102030405", "https://cdn.example.test/neuf.jpg", NOUVEAU_QUARTIER));
 
         assertThat(resultat.getNom()).isEqualTo("Yao K.");
@@ -44,28 +50,30 @@ class UpdateProfileServiceTest {
         assertThat(users.misesAJour()).singleElement().isSameAs(resultat);
     }
 
-    @Test
-    @DisplayName("les champs non fournis gardent leur valeur")
-    void conserveLesChampsNonFournis() {
-        User resultat = service.execute(new Command(ID, null, null, null, null));
+    @ParameterizedTest(name = "actif={0}, vérifié={1}")
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    @DisplayName("tout ce que le profil ne vise pas est conservé, quel que soit l'état du compte (#26)")
+    void conserveTousLesChampsNonVises(boolean actif, boolean verifie) {
+        users.existe(prestataire(actif, verifie));
 
-        assertThat(resultat)
+        service.execute(new Command(ID, "Yao K.", "0102030405", "https://cdn.example.test/neuf.jpg", NOUVEAU_QUARTIER));
+
+        assertThat(users.findById(ID)).get()
             .usingRecursiveComparison()
-            .ignoringFields("verifie", "createdAt", "updatedAt")
-            .isEqualTo(Utilisateurs.prestataire(ID));
+            .ignoringFields(CHAMPS_DU_PROFIL)
+            .isEqualTo(prestataire(actif, verifie));
     }
 
-    @Test
-    @DisplayName("email, mot de passe, rôle et activation ne sont jamais modifiés par le profil")
-    void neModifiePasLesChampsProteges() {
-        User resultat = service.execute(new Command(ID, "Yao K.", "0102030405", null, NOUVEAU_QUARTIER));
-        User avant = Utilisateurs.prestataire(ID);
+    @ParameterizedTest(name = "actif={0}, vérifié={1}")
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    @DisplayName("aucun champ fourni : l'utilisateur est enregistré strictement inchangé")
+    void conserveLesChampsNonFournis(boolean actif, boolean verifie) {
+        users.existe(prestataire(actif, verifie));
 
-        assertThat(resultat.getId()).isEqualTo(ID);
-        assertThat(resultat.getEmail()).isEqualTo(avant.getEmail());
-        assertThat(resultat.getPassword()).isEqualTo(avant.getPassword());
-        assertThat(resultat.getRole()).isEqualTo(avant.getRole());
-        assertThat(resultat.isActif()).isEqualTo(avant.isActif());
+        User resultat = service.execute(new Command(ID, null, null, null, null));
+
+        assertThat(resultat).usingRecursiveComparison().isEqualTo(prestataire(actif, verifie));
+        assertThat(users.findById(ID)).get().usingRecursiveComparison().isEqualTo(prestataire(actif, verifie));
     }
 
     @Test
@@ -77,5 +85,10 @@ class UpdateProfileServiceTest {
             .isInstanceOf(RuntimeException.class)
             .hasMessageContaining("introuvable");
         assertThat(users.misesAJour()).isEmpty();
+    }
+
+    /** Une nouvelle instance à chaque appel : la comparaison ne peut pas porter sur un objet partagé avec le service. */
+    private static User prestataire(boolean actif, boolean verifie) {
+        return Utilisateurs.prestataire(ID).toBuilder().actif(actif).verifie(verifie).build();
     }
 }

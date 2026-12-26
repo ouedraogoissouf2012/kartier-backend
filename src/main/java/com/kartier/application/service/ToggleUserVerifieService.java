@@ -26,7 +26,7 @@ public class ToggleUserVerifieService implements ToggleUserVerifieUseCase {
         User user = loadUserPort.findById(userId)
             .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable : " + userId));
 
-        // toBuilder() recopie tous les champs : seul « vérifié » change (cf. #26 pour les autres services).
-        return updateUserPort.update(user.toBuilder().verifie(!user.isVerifie()).build());
+        // Seule la vérification change : activation, identité et dates sont conservées (#26).
+        return updateUserPort.update(user.basculerVerification());
     }
 }
