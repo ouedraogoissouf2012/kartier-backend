@@ -64,16 +64,18 @@ Un navigateur n'autorise une page à appeler l'API, ou à ouvrir le WebSocket `/
 | API (`/api/**`) | Méthodes `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS` ; tout en-tête de requête ; identifiants autorisés ; en-têtes exposés au client web : `X-Correlation-Id` (#28) et `X-Curseur-Suivant` (#32). |
 | `http://` en production | Refusé (`kartier.cors.exiger-https`, vrai sauf dans le profil `dev`). Une dérogation (`KARTIER_CORS_EXIGERHTTPS=false`) n'est envisageable que derrière un réseau privé : elle relève d'une décision explicite, à consigner. |
 
-Au refus de démarrer, le journal nomme la valeur et sa source :
+Au refus de démarrer, le journal cite chaque origine fautive et la règle enfreinte (relevé sur le jar, profil `prod`, `KARTIER_CORS_ORIGINES=https://app.exemple.ci,http://admin.exemple.ci`) ; la ligne `Origin` désigne l'endroit d'`application.yml` qui lit `KARTIER_CORS_ORIGINES` (à défaut `KARTIER_WS_ORIGINES`) :
 
 ```
-Binding to target … OriginesNavigateur failed:
-
-    Property: kartier.cors.origines-autorisees
-    Value: "http://admin.exemple.ci"
-    Origin: System Environment Property "KARTIER_CORS_ORIGINES"
+APPLICATION FAILED TO START
+…
+    Property: kartier.cors.originesAutorisees
+    Value: "[https://app.exemple.ci, http://admin.exemple.ci]"
+    Origin: class path resource [application.yml] from <jar> - 57:26
     Reason: « http://admin.exemple.ci » : https obligatoire dans ce profil (kartier.cors.exiger-https)
 ```
+
+Sans `SPRING_PROFILES_ACTIVE` : `java.lang.IllegalStateException: Aucun profil choisi (profils actifs : aucun) : définir SPRING_PROFILES_ACTIVE=prod en production, ou SPRING_PROFILES_ACTIVE=dev sur un poste de développement (docs/configuration.md)`.
 
 Pour vérifier après déploiement (pré-vol CORS ; `200` et `Access-Control-Allow-Origin` attendus pour l'origine du client web, `403` pour toute autre) :
 

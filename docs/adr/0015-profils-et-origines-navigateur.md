@@ -30,7 +30,7 @@
 3. **Une seule liste d'origines navigateur, typée et validée au démarrage** : `kartier.cors.origines-autorisees`
    (`OriginesNavigateur`, `@ConfigurationProperties` + `@Validated`), lue par le CORS de l'API (`SecurityConfig`) ET par la
    poignée de main du WebSocket (`WebSocketConfig`), comparée **à l'identique** dans les deux cas (`setAllowedOrigins` ; plus
-   de motifs pour le WebSocket). Refusés au démarrage, avec la valeur fautive et sa source (variable d'environnement) :
+   de motifs pour le WebSocket). Refusés au démarrage, chaque origine fautive citée avec la règle enfreinte :
    liste vide, joker, valeur qui n'est pas une origine `http(s)://hôte[:port]` (dont `null`), origine qui ne s'écrit pas
    comme le navigateur l'envoie (majuscules, chemin, barre oblique finale, port par défaut : elle ne correspondrait à
    aucune requête ; le message donne la forme à écrire). Une règle de forme unique plutôt qu'une normalisation silencieuse :

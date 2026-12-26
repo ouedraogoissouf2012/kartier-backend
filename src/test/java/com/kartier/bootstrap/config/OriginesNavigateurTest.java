@@ -40,7 +40,7 @@ class OriginesNavigateurTest {
 
     /**
      * Les messages des violations, triés. Chacune est rattachée à la propriété des origines : c'est ce qui permet à Spring
-     * Boot d'afficher, au refus de démarrer, la valeur fautive et la variable d'environnement d'où elle vient.
+     * Boot d'afficher, au refus de démarrer, la propriété, la liste lue et la ligne de configuration qui la lit.
      */
     private static List<String> refus(OriginesNavigateur origines) {
         Set<ConstraintViolation<OriginesNavigateur>> violations = VALIDATEUR.validate(origines);

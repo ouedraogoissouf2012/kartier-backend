@@ -25,8 +25,8 @@ import java.util.Optional;
  * main du WebSocket {@code /ws} ({@link WebSocketConfig}), comparée à l'identique à l'en-tête {@code Origin} dans les deux
  * cas. Un client natif (application mobile) n'envoie pas cet en-tête et n'est pas concerné.
  *
- * <p>Validée au démarrage par Spring Boot ({@code @Validated}) : une configuration fausse refuse le démarrage, avec la
- * valeur fautive et la variable d'où elle vient, au lieu d'un client web bloqué sans explication. Refusés :
+ * <p>Validée au démarrage par Spring Boot ({@code @Validated}) : une configuration fausse refuse le démarrage, en citant
+ * chaque origine fautive et la règle qu'elle enfreint, au lieu d'un client web bloqué sans explication. Refusés :
  * <ul>
  *   <li>une liste vide (en production, {@code KARTIER_CORS_ORIGINES} n'a pas de valeur par défaut) ;</li>
  *   <li>un joker ({@code *}, #22) : chaque origine est nommée ;</li>
@@ -121,7 +121,7 @@ public record OriginesNavigateur(List<String> originesAutorisees, @DefaultValue(
 
     /**
      * Une violation par problème, rattachée à la propriété {@code originesAutorisees} : au refus de démarrer, Spring Boot
-     * l'affiche avec la valeur configurée et sa source (la variable d'environnement).
+     * l'affiche avec le nom de la propriété, la liste lue et la ligne du fichier de configuration qui la lit.
      */
     public static class Validateur implements ConstraintValidator<Valides, OriginesNavigateur> {
 
