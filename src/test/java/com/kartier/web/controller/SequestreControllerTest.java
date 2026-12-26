@@ -14,7 +14,7 @@ import com.kartier.domain.model.sequestre.MotifCloture;
 import com.kartier.domain.model.sequestre.Sequestre;
 import com.kartier.domain.model.sequestre.StatutReglement;
 import com.kartier.domain.model.sequestre.StatutSequestre;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,7 +66,7 @@ class SequestreControllerTest {
     private LibererSequestreUseCase libererSequestreUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @WithMockUser(username = UTILISATEUR)

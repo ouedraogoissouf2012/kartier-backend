@@ -7,7 +7,7 @@ import com.kartier.application.port.in.ToggleUserVerifieUseCase;
 import com.kartier.bootstrap.config.SecurityConfig;
 import com.kartier.domain.exception.AccesUtilisateurRefuseException;
 import com.kartier.domain.exception.UtilisateurIntrouvableException;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,7 +56,7 @@ class AdminControllerTest {
     private GetStatistiquesPlateformeUseCase getStatistiquesPlateformeUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"toggle-actif", "toggle-verifie"})

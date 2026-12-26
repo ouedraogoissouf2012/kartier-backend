@@ -6,7 +6,7 @@ import com.kartier.domain.exception.QuartierIntrouvableException;
 import com.kartier.domain.model.surge.GrilleSurge;
 import com.kartier.domain.model.surge.SurgePricing;
 import com.kartier.domain.model.surge.TensionQuartier;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,7 +45,7 @@ class PricingControllerTest {
     private ComputeSurgePricingUseCase computeSurgePricingUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @WithMockUser(username = LECTEUR, roles = "CLIENT")

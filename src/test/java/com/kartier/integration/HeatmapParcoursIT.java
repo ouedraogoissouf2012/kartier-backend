@@ -231,8 +231,9 @@ class HeatmapParcoursIT extends AvecPostgresReel {
         mvc.perform(get(URL).param("periode", "7j")).andExpect(status().isForbidden());
 
         Acteur desactive = acteur(UserRole.ADMIN, false);
+        // Administrateur désactivé : son jeton est refusé dès le filtre depuis #29.
         heatmap(desactive, "7j").andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.message").value("Réservé aux administrateurs"));
+            .andExpect(jsonPath("$.code").value("COMPTE_DESACTIVE"));
 
         heatmap(admin, "14j").andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value("Période invalide : valeurs acceptées 7j, 30j, 90j"));

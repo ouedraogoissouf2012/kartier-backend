@@ -3,6 +3,7 @@ package com.kartier.application.service;
 import com.kartier.application.port.in.LoginUserUseCase;
 import com.kartier.application.port.out.GenerateTokenPort;
 import com.kartier.application.port.out.LoadUserPort;
+import com.kartier.domain.exception.CompteDesactiveException;
 import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.model.User;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -36,10 +37,12 @@ public class LoginUserService implements LoginUserUseCase {
             throw new InvalidCredentialsException();
         }
 
+        // Refus explicite (#29), seulement après le mot de passe : qui ne le connaît pas n'apprend rien de l'état du compte.
         if (!user.isActif()) {
-            throw new InvalidCredentialsException();
+            throw new CompteDesactiveException();
         }
 
+        // Le jeton porte la version des jetons du compte : une (dés)activation ultérieure le révoque (#29).
         String token = generateTokenPort.generateToken(user);
 
         return new Result(

@@ -6,7 +6,7 @@ import com.kartier.domain.exception.PrestataireIntrouvableException;
 import com.kartier.domain.model.trustscore.ResultatMetrique;
 import com.kartier.domain.model.trustscore.StatutTrustScore;
 import com.kartier.domain.model.trustscore.TrustScore;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,7 +50,7 @@ class TrustScoreControllerTest {
     private ComputeTrustScoreUseCase computeTrustScoreUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @WithMockUser(username = LECTEUR)

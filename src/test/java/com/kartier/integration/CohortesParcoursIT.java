@@ -287,8 +287,9 @@ class CohortesParcoursIT extends AvecPostgresReel {
         envoyer(get(URL), acteur(UserRole.CLIENT, true)).andExpect(status().isForbidden());
         envoyer(get(URL), acteur(UserRole.PRESTATAIRE, true)).andExpect(status().isForbidden());
         mvc.perform(get(URL)).andExpect(status().isForbidden());
+        // Administrateur désactivé : son jeton est refusé dès le filtre depuis #29.
         envoyer(get(URL), acteur(UserRole.ADMIN, false)).andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.message").value("Réservé aux administrateurs"));
+            .andExpect(jsonPath("$.code").value("COMPTE_DESACTIVE"));
 
         YearMonth moisCourant = YearMonth.now(horloge);
         envoyer(get(URL).param("depuis", "2026-1"), admin).andExpect(status().isBadRequest())

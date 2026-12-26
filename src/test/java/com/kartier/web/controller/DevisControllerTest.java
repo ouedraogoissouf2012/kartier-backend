@@ -10,7 +10,7 @@ import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.exception.DevisInvalideException;
 import com.kartier.domain.model.Devis;
 import com.kartier.domain.model.StatutDevis;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -73,7 +73,7 @@ class DevisControllerTest {
     private RefuserDevisUseCase refuserDevisUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Nested
     @DisplayName("POST /api/v1/demandes/{id}/devis")
