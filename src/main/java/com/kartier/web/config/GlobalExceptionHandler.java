@@ -20,6 +20,7 @@ import com.kartier.domain.exception.LitigeInvalideException;
 import com.kartier.domain.exception.MessageVocalInvalideException;
 import com.kartier.domain.exception.MessageVocalTropVolumineuxException;
 import com.kartier.domain.exception.PeriodeHeatmapInvalideException;
+import com.kartier.domain.exception.PeriodeStatistiquesInvalideException;
 import com.kartier.domain.exception.PlageCohortesInvalideException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
 import com.kartier.domain.exception.RayonRechercheInvalideException;
@@ -137,6 +138,16 @@ public class GlobalExceptionHandler {
     /** Période de la heatmap hors de 7j, 30j, 90j (#15) : le message liste les valeurs acceptées, jamais la valeur reçue. */
     @ExceptionHandler(PeriodeHeatmapInvalideException.class)
     public ResponseEntity<ErrorResponse> handlePeriodeHeatmapInvalide(PeriodeHeatmapInvalideException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ErrorResponse.of(400, ex.getMessage()));
+    }
+
+    /**
+     * Période des statistiques du prestataire hors de tout, 7j, 30j, 90j (#27) : le message liste les valeurs acceptées,
+     * jamais la valeur reçue.
+     */
+    @ExceptionHandler(PeriodeStatistiquesInvalideException.class)
+    public ResponseEntity<ErrorResponse> handlePeriodeStatistiquesInvalide(PeriodeStatistiquesInvalideException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ErrorResponse.of(400, ex.getMessage()));
     }

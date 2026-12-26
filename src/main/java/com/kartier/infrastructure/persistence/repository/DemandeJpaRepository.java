@@ -1,6 +1,7 @@
 package com.kartier.infrastructure.persistence.repository;
 
 import com.kartier.domain.model.StatutDemande;
+import com.kartier.domain.model.StatutDevis;
 import com.kartier.infrastructure.persistence.entity.DemandeEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -37,9 +39,31 @@ public interface DemandeJpaRepository extends JpaRepository<DemandeEntity, UUID>
         """)
     List<DemandeEntity> findByPrestataireId(@Param("prestataireId") UUID prestataireId);
 
-    long countByPrestataireId(UUID prestataireId);
-
-    long countByPrestataireIdAndStatut(UUID prestataireId, String statut);
+    /**
+     * Demandes adressées au prestataire et reçues dans [debut, fin] ({@code debut} {@code null} : sans borne basse), par
+     * statut actuel, avec la somme des montants de leur devis au statut {@code accepte} (statistiques du prestataire, #27).
+     * Une demande a au plus un devis accepté (index {@code ux_devis_actif_par_demande}, V13) : la jointure externe ne la
+     * compte qu'une fois. Un statut sans demande n'a pas de ligne. Servie par {@code idx_demandes_prestataire} (V4) et
+     * {@code idx_devis_demande} (V13).
+     *
+     * <p>Sans début, {@code COALESCE(:debut, d.createdAt)} rend la condition toujours vraie ({@code created_at} est
+     * {@code NOT NULL}). Pas de {@code :debut IS NULL OR …} : pgjdbc envoie les dates sans type, et PostgreSQL ne peut pas
+     * typer un paramètre seul devant {@code IS NULL} (« could not determine data type of parameter », mesuré) ; dans
+     * {@code COALESCE}, il prend le type de la colonne.
+     */
+    @Query("""
+        SELECT d.statut AS statut, COUNT(d) AS nombre, COALESCE(SUM(dv.montantXof), 0L) AS montantDevisAcceptesXof
+        FROM DemandeEntity d
+        LEFT JOIN DevisEntity dv ON dv.demandeId = d.id AND dv.statut = :accepte
+        WHERE d.prestataireId = :prestataireId
+          AND d.createdAt >= COALESCE(:debut, d.createdAt)
+          AND d.createdAt <= :fin
+        GROUP BY d.statut
+        """)
+    List<RecuesParStatut> compterRecuesParStatut(@Param("prestataireId") UUID prestataireId,
+                                                 @Param("debut") LocalDateTime debut,
+                                                 @Param("fin") LocalDateTime fin,
+                                                 @Param("accepte") StatutDevis accepte);
 
     /**
      * Nombre de demandes du prestataire dans chaque statut, en une requête (Trust Score, #6). Un statut sans
@@ -94,6 +118,11 @@ public interface DemandeJpaRepository extends JpaRepository<DemandeEntity, UUID>
         StatutDemande getStatut();
 
         long getNombre();
+    }
+
+    /** Ligne de {@link #compterRecuesParStatut}. */
+    interface RecuesParStatut extends NombreParStatut {
+        long getMontantDevisAcceptesXof();
     }
 
     /** Ligne de {@link #compterParStatutPourPrestataires}. */

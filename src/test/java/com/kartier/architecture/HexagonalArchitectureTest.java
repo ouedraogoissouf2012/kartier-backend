@@ -1,7 +1,5 @@
 package com.kartier.architecture;
 
-import com.kartier.infrastructure.persistence.repository.DemandeJpaRepository;
-import com.kartier.web.controller.UserController;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -34,12 +32,8 @@ class HexagonalArchitectureTest {
             .because("les use cases dépendent de ports, jamais des implémentations (spec §5.1 — O, D)");
 
     /**
-     * Les contrôleurs ne parlent qu'aux use cases et au domaine : ni repository, ni entité JPA.
-     *
-     * <p><b>Dette tracée (#27)</b> : {@code GET /users/me/stats} lit encore {@link DemandeJpaRepository}
-     * depuis {@link UserController}. Ses indicateurs comptent des statuts qui n'existent pas et
-     * doivent être redéfinis avant d'être portés par un use case ; l'exception ci-dessous est
-     * à supprimer avec #27.
+     * Les contrôleurs ne parlent qu'aux use cases et au domaine : ni repository, ni entité JPA. Sans exception depuis
+     * #27 ({@code GET /users/me/stats} passe par un use case).
      */
     @ArchTest
     static final ArchRule le_web_ne_passe_que_par_les_use_cases =
@@ -50,6 +44,5 @@ class HexagonalArchitectureTest {
             .layer("Infrastructure").definedBy("com.kartier.infrastructure..")
             .layer("Bootstrap").definedBy("com.kartier.bootstrap..")
             .whereLayer("Web").mayOnlyAccessLayers("Application", "Domaine")
-            .ignoreDependency(UserController.class, DemandeJpaRepository.class)
             .because("un contrôleur fait du HTTP ; la logique et la persistance passent par un use case (spec §5.1 — S, D)");
 }
