@@ -166,3 +166,25 @@ SELECT motif, count(*) FROM evaluations_archivees GROUP BY motif ORDER BY motif;
 ```
 
 Les évaluations conservées reçoivent une date de révélation (`revealed_at`) calculée avec la règle de l'application : seconde note de la demande, ou au plus tard clôture + 72 h. La base et l'application doivent partager le même fuseau horaire (dates en `TIMESTAMP` sans fuseau, comme le reste du schéma).
+
+## Après #24 : services et demandes créés hors de leur rôle
+Depuis #24, seul un prestataire actif publie un service, et seul un client actif crée une demande, adressée à un prestataire actif ou à personne (règle et endpoints : [`adr/0007-controle-acces-par-role.md`](adr/0007-controle-acces-par-role.md)). Avant, n'importe quel compte pouvait le faire et désigner n'importe quel compte comme prestataire. Aucune migration ne réécrit ces données : à contrôler après déploiement.
+
+```sql
+-- Services publiés par un compte qui n'est pas prestataire (déjà absents de la recherche).
+SELECT s.id, s.prestataire_id, u.role, s.disponible, s.created_at
+FROM services_offerts s JOIN users u ON u.id = s.prestataire_id
+WHERE u.role <> 'PRESTATAIRE'
+ORDER BY s.created_at;
+
+-- Demandes créées par un compte qui n'est pas client, ou adressées à un compte qui n'est pas prestataire.
+SELECT d.id, d.statut, d.created_at, c.role AS role_client, p.role AS role_prestataire,
+       d.prestataire_id = d.client_id AS adressee_a_soi_meme
+FROM demandes d
+JOIN users c ON c.id = d.client_id
+LEFT JOIN users p ON p.id = d.prestataire_id
+WHERE c.role <> 'CLIENT' OR (d.prestataire_id IS NOT NULL AND p.role <> 'PRESTATAIRE')
+ORDER BY d.created_at;
+```
+
+Un service trouvé peut être retiré (`UPDATE services_offerts SET disponible = FALSE WHERE id = …`). Une demande trouvée se traite au cas par cas : son prestataire désigné agit encore comme tel **sur cette demande** (devis, statut, suivi), et elle peut porter un devis accepté, un séquestre ou un litige ; une demande `OUVERTE` sans devis accepté peut simplement être annulée.
