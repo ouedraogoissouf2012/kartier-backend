@@ -15,12 +15,17 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Recherche (tout compte authentifié) et publication des services. La publication est réservée au rôle PRESTATAIRE du
+ * jeton, contrôlé à nouveau en base par le use case (#24, ADR 0007).
+ */
 @RestController
 @RequestMapping("/api/v1/services")
 @RequiredArgsConstructor
@@ -53,7 +58,10 @@ public class ServiceController {
     }
 
     @PostMapping
-    @Operation(summary = "Créer un service (prestataire uniquement)")
+    @PreAuthorize("hasRole('PRESTATAIRE')")
+    @Operation(summary = "Publier un service (PRESTATAIRE)",
+        description = "Le prestataire est celui du jeton. 403 si le jeton n'a pas le rôle PRESTATAIRE, ou si le compte n'est "
+            + "pas un prestataire actif en base (#24).")
     public ResponseEntity<ServiceOffertResponse> create(
         @Valid @RequestBody CreateServiceRequest request,
         Authentication auth

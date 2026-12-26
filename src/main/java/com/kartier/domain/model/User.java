@@ -47,6 +47,10 @@ public class User {
     }
 
     // Méthodes métier
+    public boolean isClient() {
+        return UserRole.CLIENT.equals(this.role);
+    }
+
     public boolean isPrestataire() {
         return UserRole.PRESTATAIRE.equals(this.role);
     }

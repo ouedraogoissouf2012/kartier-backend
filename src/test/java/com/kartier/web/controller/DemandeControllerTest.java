@@ -13,7 +13,10 @@ import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.infrastructure.security.JwtAdapter;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -23,7 +26,9 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,17 +36,26 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Contrat HTTP du changement de statut (#21), avec la vraie configuration de sécurité. */
+/**
+ * Contrat HTTP des demandes, avec la vraie configuration de sécurité : changement de statut (#21), décidé par la
+ * participation ; création et listes réservées au rôle du jeton (#24), la création étant revérifiée en base par le use case.
+ */
 @WebMvcTest(controllers = DemandeController.class)
 @Import(SecurityConfig.class)
 class DemandeControllerTest {
 
     private static final String UTILISATEUR = "eeeeeeee-0000-0000-0000-000000000005";
     private static final UUID DEMANDE = UUID.fromString("dddddddd-0000-0000-0000-000000000004");
+    private static final UUID CLIENT = UUID.fromString("cccccccc-0000-0000-0000-000000000001");
+    private static final UUID PRESTATAIRE = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001");
+    private static final UUID AUTRE = UUID.fromString("99999999-0000-0000-0000-000000000001");
 
     @Autowired
     private MockMvc mvc;
@@ -106,6 +120,148 @@ class DemandeControllerTest {
         changerStatut("TERMINEE").andExpect(status().isForbidden());
 
         verifyNoInteractions(updateDemandeStatutUseCase);
+    }
+
+    @Test
+    @WithMockUser(username = UTILISATEUR, roles = "ADMIN")
+    @DisplayName("changement de statut : aucun filtre de rôle, la participation à la demande décide (domaine, #21)")
+    void statutSansFiltreDeRole() throws Exception {
+        when(updateDemandeStatutUseCase.execute(any()))
+            .thenThrow(new AccesDemandeRefuseException("Vous ne participez pas à cette demande"));
+
+        changerStatut("ANNULEE")
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value("Vous ne participez pas à cette demande"));
+
+        verify(updateDemandeStatutUseCase).execute(new Command(DEMANDE, UUID.fromString(UTILISATEUR), StatutDemande.ANNULEE));
+    }
+
+    @Nested
+    @DisplayName("POST /api/v1/demandes (#24)")
+    class Creation {
+
+        private static final String CORPS = """
+            {"prestataireId": "%s", "categorie": "PLOMBERIE", "titre": "Fuite sous l'évier",
+             "description": "L'eau coule", "adresse": "Cocody", "latitude": 5.35, "longitude": -3.98,
+             "clientId": "%s"}
+            """.formatted(PRESTATAIRE, AUTRE);
+
+        @Test
+        @DisplayName("jeton CLIENT : 201, le client est celui du jeton (un clientId du corps est ignoré)")
+        void client() throws Exception {
+            when(createDemandeUseCase.execute(any())).thenReturn(demandeCreee());
+
+            creer(user(CLIENT.toString()).roles("CLIENT"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(DEMANDE.toString()))
+                .andExpect(jsonPath("$.clientId").value(CLIENT.toString()));
+
+            verify(createDemandeUseCase).execute(new CreateDemandeUseCase.Command(CLIENT, PRESTATAIRE,
+                CategorieService.PLOMBERIE, "Fuite sous l'évier", "L'eau coule", "Cocody", 5.35, -3.98));
+        }
+
+        @ParameterizedTest(name = "jeton {0}")
+        @ValueSource(strings = {"PRESTATAIRE", "ADMIN"})
+        @DisplayName("jeton PRESTATAIRE ou ADMIN : 403, le use case n'est jamais appelé")
+        void autreRole(String role) throws Exception {
+            creer(user(PRESTATAIRE.toString()).roles(role))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value("Accès refusé"));
+
+            verifyNoInteractions(createDemandeUseCase);
+        }
+
+        @Test
+        @DisplayName("refus du use case (prestataire visé inaccessible) : 403 avec son message")
+        void refusDuUseCase() throws Exception {
+            when(createDemandeUseCase.execute(any())).thenThrow(AccesDemandeRefuseException.prestataireInaccessible());
+
+            creer(user(CLIENT.toString()).roles("CLIENT"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value("Prestataire inaccessible"));
+        }
+
+        @Test
+        @DisplayName("sans authentification : refusé, le use case n'est jamais appelé")
+        void nonAuthentifie() throws Exception {
+            mvc.perform(post("/api/v1/demandes").contentType(MediaType.APPLICATION_JSON).content(CORPS))
+                .andExpect(status().isForbidden());
+
+            verifyNoInteractions(createDemandeUseCase);
+        }
+
+        private ResultActions creer(RequestPostProcessor utilisateur) throws Exception {
+            return mvc.perform(post("/api/v1/demandes").with(utilisateur)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(CORPS));
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /api/v1/demandes/mes-demandes et /recues (#24)")
+    class Listes {
+
+        @Test
+        @DisplayName("mes demandes : jeton CLIENT, celles du client du jeton")
+        void mesDemandesClient() throws Exception {
+            when(getDemandesClientUseCase.execute(CLIENT)).thenReturn(List.of(demandeCreee()));
+
+            mvc.perform(get("/api/v1/demandes/mes-demandes").with(user(CLIENT.toString()).roles("CLIENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(DEMANDE.toString()));
+        }
+
+        @ParameterizedTest(name = "jeton {0}")
+        @ValueSource(strings = {"PRESTATAIRE", "ADMIN"})
+        @DisplayName("mes demandes : jeton PRESTATAIRE ou ADMIN, 403 sans appel du use case")
+        void mesDemandesAutreRole(String role) throws Exception {
+            mvc.perform(get("/api/v1/demandes/mes-demandes").with(user(PRESTATAIRE.toString()).roles(role)))
+                .andExpect(status().isForbidden());
+
+            verifyNoInteractions(getDemandesClientUseCase);
+        }
+
+        @Test
+        @DisplayName("demandes reçues : jeton PRESTATAIRE, celles du prestataire du jeton")
+        void recuesPrestataire() throws Exception {
+            when(getDemandesRecuesUseCase.execute(PRESTATAIRE)).thenReturn(List.of(demandeCreee()));
+
+            mvc.perform(get("/api/v1/demandes/recues").with(user(PRESTATAIRE.toString()).roles("PRESTATAIRE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(DEMANDE.toString()));
+        }
+
+        @ParameterizedTest(name = "jeton {0}")
+        @ValueSource(strings = {"CLIENT", "ADMIN"})
+        @DisplayName("demandes reçues : jeton CLIENT ou ADMIN, 403 sans appel du use case")
+        void recuesAutreRole(String role) throws Exception {
+            mvc.perform(get("/api/v1/demandes/recues").with(user(CLIENT.toString()).roles(role)))
+                .andExpect(status().isForbidden());
+
+            verifyNoInteractions(getDemandesRecuesUseCase);
+        }
+
+        @Test
+        @DisplayName("sans authentification : refusé, aucun use case appelé")
+        void nonAuthentifie() throws Exception {
+            mvc.perform(get("/api/v1/demandes/mes-demandes")).andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/demandes/recues")).andExpect(status().isForbidden());
+
+            verifyNoInteractions(getDemandesClientUseCase, getDemandesRecuesUseCase);
+        }
+    }
+
+    private static Demande demandeCreee() {
+        return Demande.builder()
+            .id(DEMANDE)
+            .clientId(CLIENT)
+            .prestataireId(PRESTATAIRE)
+            .categorie(CategorieService.PLOMBERIE)
+            .titre("Fuite sous l'évier")
+            .statut(StatutDemande.OUVERTE)
+            .build();
     }
 
     private ResultActions changerStatut(String statut) throws Exception {

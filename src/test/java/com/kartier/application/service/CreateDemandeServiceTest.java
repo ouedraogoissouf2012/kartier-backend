@@ -1,8 +1,11 @@
 package com.kartier.application.service;
 
 import com.kartier.application.fake.InMemoryDemandeStore;
+import com.kartier.application.fake.InMemoryUserStore;
 import com.kartier.application.fake.RecordingNotificationPort;
+import com.kartier.application.fake.Utilisateurs;
 import com.kartier.application.port.in.CreateDemandeUseCase.Command;
+import com.kartier.domain.exception.AccesDemandeRefuseException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Notification;
@@ -10,32 +13,60 @@ import com.kartier.domain.model.StatutDemande;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+/**
+ * Création d'une demande (#24) : seul un client actif en base crée une demande, et le prestataire visé, s'il y en a un,
+ * est un prestataire actif en base. Un refus n'écrit rien et ne notifie personne.
+ */
 class CreateDemandeServiceTest {
 
-    private static final UUID CLIENT = UUID.randomUUID();
-    private static final UUID PRESTATAIRE = UUID.randomUUID();
+    private static final UUID CLIENT = UUID.fromString("cccccccc-0000-0000-0000-000000000001");
+    private static final UUID AUTRE_CLIENT = UUID.fromString("cccccccc-0000-0000-0000-000000000002");
+    private static final UUID PRESTATAIRE = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001");
+    private static final UUID AUTRE_PRESTATAIRE = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002");
+    private static final UUID PRESTATAIRE_DESACTIVE = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000003");
+    private static final UUID ADMIN = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001");
+    private static final UUID INCONNU = UUID.fromString("99999999-0000-0000-0000-000000000001");
 
+    /** Comptes qu'une demande ne peut pas viser, désignés par un nom lisible dans le rapport des tests paramétrés. */
+    private static final Map<String, UUID> NON_PRESTATAIRES = Map.of(
+        "inexistant", INCONNU,
+        "autre client", AUTRE_CLIENT,
+        "le client lui-même", CLIENT,
+        "administrateur", ADMIN,
+        "prestataire désactivé", PRESTATAIRE_DESACTIVE);
+
+    private InMemoryUserStore users;
     private InMemoryDemandeStore demandes;
     private RecordingNotificationPort notifications;
     private CreateDemandeService service;
 
     @BeforeEach
     void setUp() {
+        users = new InMemoryUserStore();
         demandes = new InMemoryDemandeStore();
         notifications = new RecordingNotificationPort();
-        service = new CreateDemandeService(demandes, notifications);
+        service = new CreateDemandeService(users, demandes, notifications);
+        users.existe(Utilisateurs.client(CLIENT));
+        users.existe(Utilisateurs.client(AUTRE_CLIENT));
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE));
+        users.existe(Utilisateurs.prestataire(AUTRE_PRESTATAIRE));
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE_DESACTIVE).toBuilder().actif(false).build());
+        users.existe(Utilisateurs.admin(ADMIN));
     }
 
     @Test
     @DisplayName("la demande est enregistrée au statut OUVERTE avec les données de la commande")
     void enregistreLaDemandeOuverte() {
-        Demande creee = service.execute(commande(PRESTATAIRE));
+        Demande creee = service.execute(commande(CLIENT, PRESTATAIRE));
 
         assertThat(creee.getId()).isNotNull();
         assertThat(demandes.sauvegardes()).singleElement().satisfies(d -> {
@@ -54,7 +85,7 @@ class CreateDemandeServiceTest {
     @Test
     @DisplayName("le prestataire visé reçoit une notification « Nouvelle demande »")
     void notifieLePrestataire() {
-        service.execute(commande(PRESTATAIRE));
+        service.execute(commande(CLIENT, PRESTATAIRE));
 
         assertThat(notifications.envoyees()).containsExactly(new Notification(
             PRESTATAIRE,
@@ -63,10 +94,12 @@ class CreateDemandeServiceTest {
     }
 
     @Test
-    @DisplayName("aucune notification quand la demande ne vise aucun prestataire")
-    void pasDeNotificationSansPrestataire() {
-        service.execute(commande(null));
+    @DisplayName("sans prestataire visé : la demande est enregistrée, sans notification")
+    void sansPrestataire() {
+        service.execute(commande(CLIENT, null));
 
+        assertThat(demandes.sauvegardes()).singleElement()
+            .satisfies(d -> assertThat(d.getPrestataireId()).isNull());
         assertThat(notifications.envoyees()).isEmpty();
     }
 
@@ -75,14 +108,74 @@ class CreateDemandeServiceTest {
     void pasDeNotificationSiLEnregistrementEchoue() {
         demandes.echouerAuProchainSave(new IllegalStateException("base indisponible"));
 
-        assertThatThrownBy(() -> service.execute(commande(PRESTATAIRE)))
+        assertThatThrownBy(() -> service.execute(commande(CLIENT, PRESTATAIRE)))
             .isInstanceOf(IllegalStateException.class);
         assertThat(notifications.envoyees()).isEmpty();
     }
 
-    private static Command commande(UUID prestataireId) {
+    @Test
+    @DisplayName("un prestataire ne crée pas de demande, ni pour un autre prestataire ni pour lui-même : refusé (403)")
+    void prestataireRefuse() {
+        assertRefuse(commande(PRESTATAIRE, AUTRE_PRESTATAIRE), "Seul un client peut créer une demande");
+        assertRefuse(commande(PRESTATAIRE, PRESTATAIRE), "Seul un client peut créer une demande");
+        assertRefuse(commande(PRESTATAIRE, null), "Seul un client peut créer une demande");
+    }
+
+    @Test
+    @DisplayName("un administrateur ne crée pas de demande : refusé (403)")
+    void adminRefuse() {
+        assertRefuse(commande(ADMIN, PRESTATAIRE), "Seul un client peut créer une demande");
+    }
+
+    @Test
+    @DisplayName("compte absent de la base (jeton d'un compte disparu) : même refus qu'un prestataire")
+    void compteInconnuRefuse() {
+        assertRefuse(commande(INCONNU, PRESTATAIRE), "Seul un client peut créer une demande");
+    }
+
+    @Test
+    @DisplayName("client désactivé en base, jeton encore valide : refusé (403)")
+    void clientDesactiveRefuse() {
+        users.existe(Utilisateurs.client(CLIENT).toBuilder().actif(false).build());
+
+        assertRefuse(commande(CLIENT, PRESTATAIRE), "Compte désactivé");
+        assertRefuse(commande(CLIENT, null), "Compte désactivé");
+    }
+
+    @Test
+    @DisplayName("prestataire désactivé : refusé pour son rôle, sans apprendre que son compte est désactivé")
+    void prestataireDesactiveRefusePourSonRole() {
+        assertRefuse(commande(PRESTATAIRE_DESACTIVE, PRESTATAIRE), "Seul un client peut créer une demande");
+    }
+
+    @ParameterizedTest(name = "prestataire visé : {0}")
+    @ValueSource(strings = {"inexistant", "autre client", "le client lui-même", "administrateur", "prestataire désactivé"})
+    @DisplayName("prestataire visé qui n'est pas un prestataire actif : refusé (403), avec le même message dans tous les cas")
+    void prestataireViseRefuse(String compte) {
+        assertRefuse(commande(CLIENT, NON_PRESTATAIRES.get(compte)), "Prestataire inaccessible");
+    }
+
+    @Test
+    @DisplayName("l'appelant est contrôlé avant le prestataire visé : un refusé n'apprend rien du compte qu'il vise")
+    void appelantAvantPrestataireVise() {
+        assertRefuse(commande(PRESTATAIRE, INCONNU), "Seul un client peut créer une demande");
+        assertRefuse(commande(ADMIN, AUTRE_CLIENT), "Seul un client peut créer une demande");
+
+        users.existe(Utilisateurs.client(CLIENT).toBuilder().actif(false).build());
+        assertRefuse(commande(CLIENT, PRESTATAIRE_DESACTIVE), "Compte désactivé");
+    }
+
+    private void assertRefuse(Command commande, String message) {
+        assertThatThrownBy(() -> service.execute(commande))
+            .isInstanceOf(AccesDemandeRefuseException.class)
+            .hasMessage(message);
+        assertThat(demandes.sauvegardes()).isEmpty();
+        assertThat(notifications.envoyees()).isEmpty();
+    }
+
+    private static Command commande(UUID clientId, UUID prestataireId) {
         return new Command(
-            CLIENT,
+            clientId,
             prestataireId,
             CategorieService.PLOMBERIE,
             "Fuite sous l'évier",

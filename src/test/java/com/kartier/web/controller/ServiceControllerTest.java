@@ -3,6 +3,7 @@ package com.kartier.web.controller;
 import com.kartier.application.port.in.ComputeMatchingScoreUseCase;
 import com.kartier.application.port.in.CreateServiceUseCase;
 import com.kartier.bootstrap.config.SecurityConfig;
+import com.kartier.domain.exception.AccesServiceRefuseException;
 import com.kartier.domain.exception.CoordonneesInvalidesException;
 import com.kartier.domain.exception.RayonRechercheInvalideException;
 import com.kartier.domain.model.CategorieService;
@@ -15,13 +16,19 @@ import com.kartier.domain.model.trustscore.StatutTrustScore;
 import com.kartier.domain.model.trustscore.TrustScore;
 import com.kartier.infrastructure.security.JwtAdapter;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -38,13 +45,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Contrat HTTP de {@code GET /api/v1/services/search} (#13), avec la vraie configuration de sécurité : les champs
- * d'avant #13 sont tous conservés, le score et son détail s'y ajoutent, l'ordre est celui du use case.
+ * d'avant #13 sont tous conservés, le score et son détail s'y ajoutent, l'ordre est celui du use case. La recherche est
+ * ouverte à tout compte authentifié ; la publication ({@code POST}) est réservée au rôle PRESTATAIRE du jeton, revérifié
+ * en base par le use case (#24).
  */
 @WebMvcTest(controllers = ServiceController.class)
 @Import(SecurityConfig.class)
@@ -185,6 +196,72 @@ class ServiceControllerTest {
             .andExpect(status().isForbidden());
 
         verifyNoInteractions(computeMatchingScoreUseCase);
+    }
+
+    @Nested
+    @DisplayName("POST /api/v1/services (#24)")
+    class Publication {
+
+        private static final String CORPS = """
+            {"categorie": "PLOMBERIE", "titre": "Réparation de fuite", "description": "Intervention sous 24 h", "tarif": 15000}
+            """;
+
+        @Test
+        @DisplayName("jeton PRESTATAIRE : 201, le prestataire est celui du jeton, jamais une valeur du corps")
+        void prestataire() throws Exception {
+            when(createServiceUseCase.execute(any())).thenReturn(service(SERVICE, PRESTATAIRE, 0.0));
+
+            String corpsAvecUnAutrePrestataire = """
+                {"prestataireId": "%s", "categorie": "PLOMBERIE", "titre": "Réparation de fuite",
+                 "description": "Intervention sous 24 h", "tarif": 15000}
+                """.formatted(NOUVEAU);
+
+            publier(user(PRESTATAIRE.toString()).roles("PRESTATAIRE"), corpsAvecUnAutrePrestataire)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(SERVICE.toString()))
+                .andExpect(jsonPath("$.prestataireId").value(PRESTATAIRE.toString()));
+
+            verify(createServiceUseCase).execute(new CreateServiceUseCase.Command(PRESTATAIRE, CategorieService.PLOMBERIE,
+                "Réparation de fuite", "Intervention sous 24 h", new BigDecimal("15000")));
+        }
+
+        @ParameterizedTest(name = "jeton {0}")
+        @ValueSource(strings = {"CLIENT", "ADMIN"})
+        @DisplayName("jeton CLIENT ou ADMIN : 403, le use case n'est jamais appelé")
+        void autreRole(String role) throws Exception {
+            publier(user(CLIENT).roles(role), CORPS)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value("Accès refusé"));
+
+            verifyNoInteractions(createServiceUseCase);
+        }
+
+        @Test
+        @DisplayName("refus du use case (compte désactivé en base malgré le jeton) : 403 avec son message")
+        void refusDuUseCase() throws Exception {
+            when(createServiceUseCase.execute(any())).thenThrow(AccesServiceRefuseException.compteDesactive());
+
+            publier(user(PRESTATAIRE.toString()).roles("PRESTATAIRE"), CORPS)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value("Compte désactivé"));
+        }
+
+        @Test
+        @DisplayName("sans authentification : refusé, le use case n'est jamais appelé")
+        void nonAuthentifie() throws Exception {
+            mvc.perform(post("/api/v1/services").contentType(MediaType.APPLICATION_JSON).content(CORPS))
+                .andExpect(status().isForbidden());
+
+            verifyNoInteractions(createServiceUseCase);
+        }
+
+        private ResultActions publier(RequestPostProcessor utilisateur, String corps) throws Exception {
+            return mvc.perform(post("/api/v1/services").with(utilisateur)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(corps));
+        }
     }
 
     private static ServiceOffert service(UUID id, UUID prestataire, double distanceKm) {
