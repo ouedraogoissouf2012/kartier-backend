@@ -8,6 +8,8 @@ import com.kartier.domain.exception.AccesKycRefuseException;
 import com.kartier.domain.model.kyc.DossierKyc;
 import com.kartier.domain.model.kyc.StatutKyc;
 import com.kartier.domain.model.kyc.TypeDocumentKyc;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +20,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** File d'examen des administrateurs (#8) : les dossiers d'un statut, le plus ancien soumis d'abord. */
+/** File d'examen des administrateurs (#8) : les dossiers d'un statut, le plus ancien soumis d'abord, par pages (#32). */
 class ListerDossiersKycServiceTest {
 
     private static final UUID ADMIN = UUID.fromString("aaaaaaaa-0000-0000-0000-00000000000a");
@@ -47,22 +49,41 @@ class ListerDossiersKycServiceTest {
         dossiers.existe(ancien);
         dossiers.existe(dossier(StatutKyc.APPROVED, T0.minusDays(1)));
 
-        assertThat(service.execute(new Query(ADMIN, StatutKyc.PENDING))).containsExactly(ancien, recent);
+        assertThat(service.execute(new Query(ADMIN, StatutKyc.PENDING, Pagination.premiere())).elements())
+            .containsExactly(ancien, recent);
+    }
+
+    @Test
+    @DisplayName("la pagination demandée est appliquée : la file se lit par pages, dans l'ordre, sans doublon (#32)")
+    void pagination() {
+        DossierKyc premier = dossier(StatutKyc.PENDING, T0);
+        DossierKyc deuxieme = dossier(StatutKyc.PENDING, T0.plusHours(1));
+        DossierKyc troisieme = dossier(StatutKyc.PENDING, T0.plusHours(2));
+        dossiers.existe(troisieme);
+        dossiers.existe(premier);
+        dossiers.existe(deuxieme);
+
+        Tranche<DossierKyc> page1 = service.execute(new Query(ADMIN, StatutKyc.PENDING, new Pagination(2, null)));
+        Tranche<DossierKyc> page2 = service.execute(new Query(ADMIN, StatutKyc.PENDING, new Pagination(2, page1.suivant())));
+
+        assertThat(page1.elements()).containsExactly(premier, deuxieme);
+        assertThat(page2.elements()).containsExactly(troisieme);
+        assertThat(page2.curseurSuivant()).isEmpty();
     }
 
     @Test
     @DisplayName("un non-administrateur ne liste pas les dossiers : refusé (403)")
     void nonAdministrateurRefuse() {
-        assertThatThrownBy(() -> service.execute(new Query(PRESTATAIRE, StatutKyc.PENDING)))
+        assertThatThrownBy(() -> service.execute(new Query(PRESTATAIRE, StatutKyc.PENDING, Pagination.premiere())))
             .isInstanceOf(AccesKycRefuseException.class);
-        assertThatThrownBy(() -> service.execute(new Query(UUID.randomUUID(), StatutKyc.PENDING)))
+        assertThatThrownBy(() -> service.execute(new Query(UUID.randomUUID(), StatutKyc.PENDING, Pagination.premiere())))
             .isInstanceOf(AccesKycRefuseException.class);
     }
 
     @Test
     @DisplayName("NOT_SUBMITTED n'est pas un statut de dossier enregistré : erreur de programmation")
     void statutNonSoumisInterdit() {
-        assertThatThrownBy(() -> service.execute(new Query(ADMIN, StatutKyc.NOT_SUBMITTED)))
+        assertThatThrownBy(() -> service.execute(new Query(ADMIN, StatutKyc.NOT_SUBMITTED, Pagination.premiere())))
             .isInstanceOf(IllegalArgumentException.class);
     }
 

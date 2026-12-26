@@ -6,6 +6,9 @@ import com.kartier.domain.model.Conversation;
 import com.kartier.domain.model.Message;
 import com.kartier.domain.model.TypeMessage;
 import com.kartier.domain.model.audio.ReferenceAudio;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.persistence.entity.ConversationEntity;
 import com.kartier.infrastructure.persistence.entity.MessageEntity;
 import com.kartier.infrastructure.persistence.repository.ConversationAvecNoms;
@@ -14,7 +17,6 @@ import com.kartier.infrastructure.persistence.repository.MessageAvecAuteur;
 import com.kartier.infrastructure.persistence.repository.MessageJpaRepository;
 import com.kartier.infrastructure.persistence.repository.UserJpaRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -55,10 +57,13 @@ public class ConversationPersistenceAdapter implements ConversationPort, LoadMes
     }
 
     @Override
-    public List<Conversation> findByUserId(UUID userId) {
-        return convRepo.findAvecNomsByUserId(userId).stream()
-            .map(ConversationPersistenceAdapter::toDomain)
-            .toList();
+    public Tranche<Conversation> findByUserId(UUID userId, Pagination pagination) {
+        List<ConversationAvecNoms> lues = pagination.curseur()
+            .map(apres -> convRepo.findAvecNomsByUserIdApres(userId, apres.date(), apres.id(), Tranches.limite(pagination)))
+            .orElseGet(() -> convRepo.findAvecNomsByUserId(userId, Tranches.limite(pagination)));
+        return Tranches.de(lues, pagination,
+            lue -> new Curseur(lue.conversation().getCreatedAt(), lue.conversation().getId()),
+            ConversationPersistenceAdapter::toDomain);
     }
 
     @Override
@@ -91,11 +96,13 @@ public class ConversationPersistenceAdapter implements ConversationPort, LoadMes
     }
 
     @Override
-    public List<Message> findMessages(UUID conversationId, int page, int size) {
-        return msgRepo.findAvecAuteurByConversationId(conversationId, PageRequest.of(page, size))
-            .stream()
-            .map(ConversationPersistenceAdapter::toMessageDomain)
-            .toList();
+    public Tranche<Message> findMessages(UUID conversationId, Pagination pagination) {
+        List<MessageAvecAuteur> lus = pagination.curseur()
+            .map(apres -> msgRepo.findAvecAuteurByConversationIdApres(conversationId, apres.date(), apres.id(),
+                Tranches.limite(pagination)))
+            .orElseGet(() -> msgRepo.findAvecAuteurByConversationId(conversationId, Tranches.limite(pagination)));
+        return Tranches.de(lus, pagination, lu -> new Curseur(lu.message().getCreatedAt(), lu.message().getId()),
+            ConversationPersistenceAdapter::toMessageDomain);
     }
 
     @Override

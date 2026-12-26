@@ -39,7 +39,7 @@ public class InMemoryCollaborations implements LoadCollaborationsPort {
         lots.add(new Lot(clientId, Set.copyOf(prestataireIds)));
         Map<UUID, Long> parPrestataire = new LinkedHashMap<>();
         for (UUID prestataire : prestataireIds) {
-            parPrestataire.put(prestataire, demandes.findByClientId(clientId).stream()
+            parPrestataire.put(prestataire, demandes.duClient(clientId).stream()
                 .filter(d -> prestataire.equals(d.getPrestataireId()))
                 .filter(d -> d.getStatut() == StatutDemande.TERMINEE)
                 .filter(d -> !malNoteeParLeClient(d, clientId))

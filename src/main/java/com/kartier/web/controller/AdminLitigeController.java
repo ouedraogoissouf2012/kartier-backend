@@ -4,10 +4,13 @@ import com.kartier.application.port.in.ConsulterSituationLitigieuseUseCase;
 import com.kartier.application.port.in.ListerLitigesAdminUseCase;
 import com.kartier.application.port.in.ResoudreLitigeUseCase;
 import com.kartier.domain.model.litige.StatutLitige;
+import com.kartier.domain.model.pagination.Pagination;
 import com.kartier.web.dto.request.ResoudreLitigeRequest;
 import com.kartier.web.dto.response.LitigeResponse;
 import com.kartier.web.dto.response.SituationLitigieuseResponse;
+import com.kartier.web.pagination.PaginationHttp;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -59,15 +62,21 @@ public class AdminLitigeController {
 
     @GetMapping("/disputes")
     @Operation(summary = "File d'examen : litiges aux statuts demandés (MEDIATION et ARBITRATION par défaut), le plus "
-        + "ancien ouvert d'abord")
+        + "ancien ouvert d'abord, par pages (#32)", description = "Sans paramètre de pagination : les 50 premiers litiges de la "
+        + "file. Page suivante : en-tête X-Curseur-Suivant.")
     public ResponseEntity<List<LitigeResponse>> lister(
         @RequestParam(name = "statut", required = false) List<StatutLitige> statuts,
+        @Parameter(description = PaginationHttp.DESCRIPTION_TAILLE)
+        @RequestParam(name = PaginationHttp.TAILLE, required = false) Integer taille,
+        @Parameter(description = PaginationHttp.DESCRIPTION_CURSEUR)
+        @RequestParam(name = PaginationHttp.CURSEUR, required = false) String curseur,
         Authentication auth
     ) {
         Set<StatutLitige> demandes = statuts == null ? Set.of() : Set.copyOf(statuts.stream().filter(Objects::nonNull).toList());
-        return ResponseEntity.ok(listerLitigesAdminUseCase
-            .execute(new ListerLitigesAdminUseCase.Query(administrateur(auth), demandes.isEmpty() ? A_TRAITER : demandes))
-            .stream().map(LitigeResponse::from).toList());
+        return PaginationHttp.reponse(listerLitigesAdminUseCase
+            .execute(new ListerLitigesAdminUseCase.Query(administrateur(auth), demandes.isEmpty() ? A_TRAITER : demandes,
+                Pagination.de(taille, curseur)))
+            .map(LitigeResponse::from));
     }
 
     @GetMapping("/demandes/{demandeId}/dispute-status")

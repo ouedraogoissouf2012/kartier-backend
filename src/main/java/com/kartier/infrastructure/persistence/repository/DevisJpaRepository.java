@@ -2,6 +2,7 @@ package com.kartier.infrastructure.persistence.repository;
 
 import com.kartier.domain.model.StatutDevis;
 import com.kartier.infrastructure.persistence.entity.DevisEntity;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -17,8 +18,22 @@ public interface DevisJpaRepository extends JpaRepository<DevisEntity, UUID> {
 
     Optional<DevisEntity> findByDemandeIdAndStatutIn(UUID demandeId, Collection<StatutDevis> statuts);
 
-    /** Le plus récent d'abord ; l'identifiant départage deux devis de même date, pour un ordre stable. */
-    List<DevisEntity> findByDemandeIdOrderByProposeLeDescIdDesc(UUID demandeId);
+    /**
+     * Première page de l'historique des devis d'une demande : le plus récent d'abord ; l'identifiant départage deux devis
+     * de même date, pour un ordre total (#32, ADR 0013). Servie par {@code idx_devis_demande} (V13).
+     */
+    @Query("SELECT v FROM DevisEntity v WHERE v.demandeId = :demandeId ORDER BY v.proposeLe DESC, v.id DESC")
+    List<DevisEntity> findHistorique(@Param("demandeId") UUID demandeId, Limit limite);
+
+    /** Page suivante de {@link #findHistorique} : les devis strictement après la position (date, id). */
+    @Query("""
+        SELECT v FROM DevisEntity v
+        WHERE v.demandeId = :demandeId
+          AND v.proposeLe <= :date AND (v.proposeLe < :date OR (v.proposeLe = :date AND v.id < :id))
+        ORDER BY v.proposeLe DESC, v.id DESC
+        """)
+    List<DevisEntity> findHistoriqueApres(@Param("demandeId") UUID demandeId, @Param("date") LocalDateTime date,
+                                          @Param("id") UUID id, Limit limite);
 
     /**
      * Clôture atomique : n'écrit que si le devis est encore {@code PROPOSE} en base. Sous PostgreSQL (READ COMMITTED),

@@ -6,6 +6,8 @@ import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Devis;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.model.StatutDevis;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.support.AvecPostgresReel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +24,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -195,12 +200,42 @@ class DevisPersistenceAdapterIT extends AvecPostgresReel {
         Demande autre = demande(client, prestataire);
         dansUneTransaction(() -> adapter.ajouter(Devis.proposer(autre, prestataire, 5_000, "Autre", T0.plusHours(2))));
 
-        assertThat(adapter.findByDemandeId(demande.getId()))
+        assertThat(adapter.findByDemandeId(demande.getId(), Pagination.premiere()).elements())
             .usingRecursiveFieldByFieldElementComparator()
             .containsExactly(second, premierRemplace);
         assertThat(adapter.findActifByDemandeId(demande.getId())).get().usingRecursiveComparison().isEqualTo(second);
-        assertThat(adapter.findByDemandeId(UUID.randomUUID())).isEmpty();
+        assertThat(adapter.findByDemandeId(UUID.randomUUID(), Pagination.premiere()).elements()).isEmpty();
         assertThat(adapter.findActifByDemandeId(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("l'historique par pages (#32) : dates égales départagées par l'identifiant, dans l'ordre de PostgreSQL ; en suivant "
+        + "les curseurs, chaque devis une fois ; jamais ceux d'une autre demande")
+    void historiqueParPages() {
+        for (int i = 0; i < 4; i++) {
+            insererRemplace(demande, T0.minusDays(i < 3 ? 1 : 2));
+        }
+        dansUneTransaction(() -> adapter.ajouter(propose(30_000, T0)));
+        insererRemplace(demande(client, prestataire), T0.minusDays(1));
+        List<UUID> oracle = jdbc.queryForList(
+            "SELECT id FROM devis WHERE demande_id = ? ORDER BY propose_le DESC, id DESC", UUID.class, demande.getId());
+
+        List<UUID> lus = new ArrayList<>();
+        List<Integer> tailles = new ArrayList<>();
+        Pagination pagination = new Pagination(2, null);
+        for (int garde = 0; garde < 10; garde++) {
+            Tranche<Devis> page = adapter.findByDemandeId(demande.getId(), pagination);
+            page.elements().forEach(devis -> lus.add(devis.getId()));
+            tailles.add(page.elements().size());
+            if (page.curseurSuivant().isEmpty()) {
+                break;
+            }
+            pagination = new Pagination(2, page.suivant());
+        }
+
+        assertThat(oracle).hasSize(5);
+        assertThat(tailles).containsExactly(2, 2, 1);
+        assertThat(lus).as("le devis actif d'abord, puis l'historique, ni doublon ni oubli").isEqualTo(oracle);
     }
 
     @Test
@@ -286,6 +321,15 @@ class DevisPersistenceAdapterIT extends AvecPostgresReel {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interruption);
         }
+    }
+
+    /** Devis remplacé de la demande, proposé à {@code le} et clos une heure après, inséré en JDBC. */
+    private void insererRemplace(Demande concernee, LocalDateTime le) {
+        jdbc.update("""
+            INSERT INTO devis (id, demande_id, prestataire_id, montant_xof, description, statut, propose_le, expire_le, cloture_le)
+            VALUES (?, ?, ?, 20000, 'Devis remplacé', 'REMPLACE', ?, ?, ?)""",
+            UUID.randomUUID(), concernee.getId(), prestataire, Timestamp.valueOf(le), Timestamp.valueOf(le.plusDays(7)),
+            Timestamp.valueOf(le.plusHours(1)));
     }
 
     private int nombreDeDevis() {

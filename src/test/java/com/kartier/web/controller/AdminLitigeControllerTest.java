@@ -18,6 +18,8 @@ import com.kartier.domain.model.litige.Litige;
 import com.kartier.domain.model.litige.MotifLitige;
 import com.kartier.domain.model.litige.SituationLitigieuse;
 import com.kartier.domain.model.litige.StatutLitige;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.security.JwtAdapter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -188,7 +190,7 @@ class AdminLitigeControllerTest {
         @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
         @DisplayName("sans filtre : les litiges qui attendent un administrateur (médiation et arbitrage)")
         void parDefaut() throws Exception {
-            when(listerLitigesAdminUseCase.execute(any())).thenReturn(List.of(tranche()));
+            when(listerLitigesAdminUseCase.execute(any())).thenReturn(Tranche.derniere(List.of(tranche())));
 
             mvc.perform(get("/api/v1/admin/disputes"))
                 .andExpect(status().isOk())
@@ -196,19 +198,19 @@ class AdminLitigeControllerTest {
                 .andExpect(jsonPath("$[0].id").value(LITIGE.toString()));
 
             verify(listerLitigesAdminUseCase).execute(new ListerLitigesAdminUseCase.Query(ADMIN,
-                Set.of(StatutLitige.MEDIATION, StatutLitige.ARBITRATION)));
+                Set.of(StatutLitige.MEDIATION, StatutLitige.ARBITRATION), Pagination.premiere()));
         }
 
         @Test
         @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
         @DisplayName("statuts choisis, répétables ; statut inconnu : 400 avec les valeurs acceptées")
         void filtre() throws Exception {
-            when(listerLitigesAdminUseCase.execute(any())).thenReturn(List.of());
+            when(listerLitigesAdminUseCase.execute(any())).thenReturn(Tranche.derniere(List.of()));
 
             mvc.perform(get("/api/v1/admin/disputes").param("statut", "OPEN").param("statut", "CLOSED"))
                 .andExpect(status().isOk());
             verify(listerLitigesAdminUseCase).execute(new ListerLitigesAdminUseCase.Query(ADMIN,
-                Set.of(StatutLitige.OPEN, StatutLitige.CLOSED)));
+                Set.of(StatutLitige.OPEN, StatutLitige.CLOSED), Pagination.premiere()));
 
             mvc.perform(get("/api/v1/admin/disputes").param("statut", "PENDING"))
                 .andExpect(status().isBadRequest())

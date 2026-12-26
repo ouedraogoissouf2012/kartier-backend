@@ -7,6 +7,9 @@ import com.kartier.domain.exception.ConflitLitigeException.Motif;
 import com.kartier.domain.model.litige.DecisionLitige;
 import com.kartier.domain.model.litige.Litige;
 import com.kartier.domain.model.litige.StatutLitige;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.persistence.entity.LitigeEntity;
 import com.kartier.infrastructure.persistence.repository.LitigeJpaRepository;
 import lombok.RequiredArgsConstructor;
@@ -95,10 +98,12 @@ public class LitigePersistenceAdapter implements LoadLitigePort, SaveLitigePort 
     }
 
     @Override
-    public List<Litige> findByStatutIn(Set<StatutLitige> statuts) {
-        return repository.findByStatutInOrderByOuvertLeAscIdAsc(statuts).stream()
-            .map(LitigePersistenceAdapter::toDomain)
-            .toList();
+    public Tranche<Litige> findByStatutIn(Set<StatutLitige> statuts, Pagination pagination) {
+        List<LitigeEntity> lus = pagination.curseur()
+            .map(apres -> repository.findFileApres(statuts, apres.date(), apres.id(), Tranches.limite(pagination)))
+            .orElseGet(() -> repository.findFile(statuts, Tranches.limite(pagination)));
+        return Tranches.de(lus, pagination, lu -> new Curseur(lu.getOuvertLe(), lu.getId()),
+            LitigePersistenceAdapter::toDomain);
     }
 
     private static boolean estUneViolationDUnicite(Throwable erreur) {

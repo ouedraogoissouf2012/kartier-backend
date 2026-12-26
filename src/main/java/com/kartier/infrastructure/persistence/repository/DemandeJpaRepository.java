@@ -4,6 +4,7 @@ import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.model.StatutDevis;
 import com.kartier.infrastructure.persistence.entity.DemandeEntity;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -49,13 +50,35 @@ public interface DemandeJpaRepository extends JpaRepository<DemandeEntity, UUID>
     @Query(AVEC_NOMS + "WHERE d.id = :id")
     Optional<DemandeAvecNoms> findVerrouilleeAvecNomsById(@Param("id") UUID id);
 
-    /** Demandes du client et leurs noms ({@link #AVEC_NOMS}), la plus récente d'abord. */
-    @Query(AVEC_NOMS + "WHERE d.clientId = :clientId ORDER BY d.createdAt DESC")
-    List<DemandeAvecNoms> findAvecNomsByClientId(@Param("clientId") UUID clientId);
+    /**
+     * Première page des demandes du client et de leurs noms ({@link #AVEC_NOMS}), la plus récente d'abord ; l'identifiant
+     * départage deux demandes de même date, pour un ordre total (#32, ADR 0013).
+     */
+    @Query(AVEC_NOMS + "WHERE d.clientId = :clientId ORDER BY d.createdAt DESC, d.id DESC")
+    List<DemandeAvecNoms> findAvecNomsByClientId(@Param("clientId") UUID clientId, Limit limite);
 
-    /** Demandes adressées au prestataire et leurs noms ({@link #AVEC_NOMS}), la plus récente d'abord. */
-    @Query(AVEC_NOMS + "WHERE d.prestataireId = :prestataireId ORDER BY d.createdAt DESC")
-    List<DemandeAvecNoms> findAvecNomsByPrestataireId(@Param("prestataireId") UUID prestataireId);
+    /** Page suivante de {@link #findAvecNomsByClientId} : les demandes strictement après la position (date, id). */
+    @Query(AVEC_NOMS + """
+        WHERE d.clientId = :clientId
+          AND d.createdAt <= :date AND (d.createdAt < :date OR (d.createdAt = :date AND d.id < :id))
+        ORDER BY d.createdAt DESC, d.id DESC
+        """)
+    List<DemandeAvecNoms> findAvecNomsByClientIdApres(@Param("clientId") UUID clientId, @Param("date") LocalDateTime date,
+                                                      @Param("id") UUID id, Limit limite);
+
+    /** Première page des demandes adressées au prestataire et de leurs noms, comme {@link #findAvecNomsByClientId}. */
+    @Query(AVEC_NOMS + "WHERE d.prestataireId = :prestataireId ORDER BY d.createdAt DESC, d.id DESC")
+    List<DemandeAvecNoms> findAvecNomsByPrestataireId(@Param("prestataireId") UUID prestataireId, Limit limite);
+
+    /** Page suivante de {@link #findAvecNomsByPrestataireId} : les demandes strictement après la position (date, id). */
+    @Query(AVEC_NOMS + """
+        WHERE d.prestataireId = :prestataireId
+          AND d.createdAt <= :date AND (d.createdAt < :date OR (d.createdAt = :date AND d.id < :id))
+        ORDER BY d.createdAt DESC, d.id DESC
+        """)
+    List<DemandeAvecNoms> findAvecNomsByPrestataireIdApres(@Param("prestataireId") UUID prestataireId,
+                                                           @Param("date") LocalDateTime date, @Param("id") UUID id,
+                                                           Limit limite);
 
     /**
      * Demandes adressées au prestataire et reçues dans [debut, fin] ({@code debut} {@code null} : sans borne basse), par

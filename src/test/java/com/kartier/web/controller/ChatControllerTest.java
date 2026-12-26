@@ -10,6 +10,8 @@ import com.kartier.domain.model.Conversation;
 import com.kartier.domain.model.Message;
 import com.kartier.domain.model.audio.FormatAudio;
 import com.kartier.domain.model.audio.ReferenceAudio;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.security.JwtAdapter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -80,12 +83,51 @@ class ChatControllerTest {
     @WithMockUser(username = UTILISATEUR)
     @DisplayName("historique : le lecteur transmis au use case est l'utilisateur du jeton")
     void historiqueAvecLecteurDuJeton() throws Exception {
-        when(getMessages.execute(any())).thenReturn(List.of());
+        when(getMessages.execute(any())).thenReturn(Tranche.derniere(List.of()));
 
-        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", CONVERSATION).param("page", "1").param("size", "20"))
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", CONVERSATION).param("taille", "20"))
             .andExpect(status().isOk());
 
-        verify(getMessages).execute(new GetMessagesUseCase.Query(CONVERSATION, UUID.fromString(UTILISATEUR), 1, 20));
+        verify(getMessages).execute(new GetMessagesUseCase.Query(CONVERSATION, UUID.fromString(UTILISATEUR),
+            new Pagination(20, null)));
+    }
+
+    @Test
+    @WithMockUser(username = UTILISATEUR)
+    @DisplayName("historique, anciens paramètres du mobile (page=0&size=50) : acceptés, la première page de 50 (#32)")
+    void historiqueAnciensParametres() throws Exception {
+        when(getMessages.execute(any())).thenReturn(Tranche.derniere(List.of()));
+
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", CONVERSATION).param("page", "0").param("size", "50"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", CONVERSATION).param("size", "20"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", CONVERSATION).param("size", "20").param("taille", "20"))
+            .andExpect(status().isOk());
+
+        verify(getMessages).execute(new GetMessagesUseCase.Query(CONVERSATION, UUID.fromString(UTILISATEUR), Pagination.premiere()));
+        verify(getMessages, times(2)).execute(new GetMessagesUseCase.Query(CONVERSATION, UUID.fromString(UTILISATEUR),
+            new Pagination(20, null)));
+    }
+
+    @Test
+    @WithMockUser(username = UTILISATEUR)
+    @DisplayName("historique, page au-delà de 0, négative, ou size contredisant taille : 400 PAGINATION_INVALIDE, sans lecture (#32)")
+    void historiqueAnciensParametresRefuses() throws Exception {
+        for (String[] parametres : new String[][] {{"page", "1"}, {"page", "-1"}, {"size", "500"}, {"size", "0"}}) {
+            mvc.perform(get("/api/v1/chat/conversations/{id}/messages", CONVERSATION).param(parametres[0], parametres[1]))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PAGINATION_INVALIDE"));
+        }
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", CONVERSATION).param("size", "20").param("taille", "30"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("PAGINATION_INVALIDE"))
+            .andExpect(jsonPath("$.message").value("« size » et « taille » donnent deux tailles différentes : n'utiliser que « taille »"));
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", CONVERSATION).param("page", "2"))
+            .andExpect(jsonPath("$.message")
+                .value("« page » n'est plus prise en charge au-delà de 0 : suivre le curseur rendu par la page précédente"));
+
+        verifyNoInteractions(getMessages);
     }
 
     @Test
@@ -133,11 +175,11 @@ class ChatControllerTest {
     void historiqueMixte() throws Exception {
         UUID texte = UUID.randomUUID();
         UUID vocal = UUID.randomUUID();
-        when(getMessages.execute(any())).thenReturn(List.of(
+        when(getMessages.execute(any())).thenReturn(Tranche.derniere(List.of(
             Message.builder().id(texte).conversationId(CONVERSATION).auteurId(UUID.fromString(UTILISATEUR)).auteurNom("Awa")
                 .contenu("Bonjour").createdAt(DATE).build(),
             Message.builder().id(vocal).conversationId(CONVERSATION).auteurId(UUID.fromString(UTILISATEUR)).auteurNom("Awa")
-                .audio(new ReferenceAudio(CLE, FormatAudio.M4A, Duration.ofSeconds(60))).createdAt(DATE).build()));
+                .audio(new ReferenceAudio(CLE, FormatAudio.M4A, Duration.ofSeconds(60))).createdAt(DATE).build())));
 
         mvc.perform(get("/api/v1/chat/conversations/{id}/messages", CONVERSATION))
             .andExpect(status().isOk())
@@ -161,11 +203,12 @@ class ChatControllerTest {
     @DisplayName("liste des conversations (#12) : un dernier message vocal est présenté comme dans l'historique")
     void dernierMessageVocal() throws Exception {
         UUID vocal = UUID.randomUUID();
-        when(getConversations.execute(UUID.fromString(UTILISATEUR))).thenReturn(List.of(Conversation.builder()
+        when(getConversations.execute(new GetConversationsUseCase.Query(UUID.fromString(UTILISATEUR), Pagination.premiere())))
+            .thenReturn(Tranche.derniere(List.of(Conversation.builder()
             .id(CONVERSATION).clientId(UUID.fromString(UTILISATEUR)).prestataireId(UUID.randomUUID())
             .dernierMessage(Message.builder().id(vocal).conversationId(CONVERSATION).auteurId(UUID.fromString(UTILISATEUR))
                 .audio(new ReferenceAudio(CLE, FormatAudio.OGG, Duration.ofMillis(7_200))).createdAt(DATE).build())
-            .createdAt(DATE).build()));
+            .createdAt(DATE).build())));
 
         mvc.perform(get("/api/v1/chat/conversations"))
             .andExpect(status().isOk())

@@ -1,10 +1,12 @@
 package com.kartier.infrastructure.persistence.repository;
 
 import com.kartier.infrastructure.persistence.entity.ConversationEntity;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,9 +40,26 @@ public interface ConversationJpaRepository extends JpaRepository<ConversationEnt
     @Query(AVEC_NOMS + "WHERE c.id = :id")
     Optional<ConversationAvecNoms> findAvecNomsById(@Param("id") UUID id);
 
+    /**
+     * Première page des conversations de l'utilisateur, client ou prestataire, et de leurs noms : la plus récente d'abord ;
+     * l'identifiant départage deux conversations de même date, pour un ordre total (#32, ADR 0013).
+     */
     @Query(AVEC_NOMS + """
-        WHERE c.clientId = :userId OR c.prestataireId = :userId
-        ORDER BY c.createdAt DESC
+        WHERE (c.clientId = :userId OR c.prestataireId = :userId)
+        ORDER BY c.createdAt DESC, c.id DESC
         """)
-    List<ConversationAvecNoms> findAvecNomsByUserId(@Param("userId") UUID userId);
+    List<ConversationAvecNoms> findAvecNomsByUserId(@Param("userId") UUID userId, Limit limite);
+
+    /**
+     * Page suivante de {@link #findAvecNomsByUserId} : les conversations strictement après la position (date, id). Les
+     * parenthèses autour de l'appartenance sont nécessaires : sans elles, {@code AND} lierait la position au seul côté
+     * prestataire, et les conversations où l'utilisateur est client reviendraient à chaque page.
+     */
+    @Query(AVEC_NOMS + """
+        WHERE (c.clientId = :userId OR c.prestataireId = :userId)
+          AND c.createdAt <= :date AND (c.createdAt < :date OR (c.createdAt = :date AND c.id < :id))
+        ORDER BY c.createdAt DESC, c.id DESC
+        """)
+    List<ConversationAvecNoms> findAvecNomsByUserIdApres(@Param("userId") UUID userId, @Param("date") LocalDateTime date,
+                                                         @Param("id") UUID id, Limit limite);
 }

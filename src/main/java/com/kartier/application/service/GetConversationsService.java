@@ -3,11 +3,9 @@ package com.kartier.application.service;
 import com.kartier.application.port.in.GetConversationsUseCase;
 import com.kartier.application.port.out.ConversationPort;
 import com.kartier.domain.model.Conversation;
+import com.kartier.domain.model.pagination.Tranche;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
-import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -20,7 +18,7 @@ public class GetConversationsService implements GetConversationsUseCase {
     }
 
     @Override
-    public List<Conversation> execute(UUID userId) {
-        return conversationPort.findByUserId(userId);
+    public Tranche<Conversation> execute(Query query) {
+        return conversationPort.findByUserId(query.userId(), query.pagination());
     }
 }

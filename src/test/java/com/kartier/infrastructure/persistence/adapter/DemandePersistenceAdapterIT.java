@@ -3,6 +3,8 @@ package com.kartier.infrastructure.persistence.adapter;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.StatutDemande;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.support.AvecPostgresReel;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,13 +87,13 @@ class DemandePersistenceAdapterIT extends AvecPostgresReel {
         List<Demande> attendues = new ArrayList<>();
         attendues.add(0, demande(client, compte("PRESTATAIRE", "Yao Plombier"), 1));
 
-        Mesure<List<Demande>> une = mesurer(() -> demandes.findByClientId(client.id()));
+        Mesure<List<Demande>> une = mesurer(() -> demandes.findByClientId(client.id(), Pagination.premiere()).elements());
 
         attendues.add(0, demande(client, compte("PRESTATAIRE", "Koffi Électricien"), 2));
         attendues.add(0, demande(client, null, 3));
         attendues.add(0, demande(client, compte("PRESTATAIRE", "Adjoua Jardinière"), 4));
         attendues.add(0, demande(client, compte("PRESTATAIRE", "Bamba Peintre"), 5));
-        Mesure<List<Demande>> cinq = mesurer(() -> demandes.findByClientId(client.id()));
+        Mesure<List<Demande>> cinq = mesurer(() -> demandes.findByClientId(client.id(), Pagination.premiere()).elements());
 
         assertThat(une.instructions()).isEqualTo(1);
         assertThat(cinq.instructions()).as("une seule instruction pour 5 demandes et 4 prestataires").isEqualTo(1);
@@ -105,16 +108,71 @@ class DemandePersistenceAdapterIT extends AvecPostgresReel {
         List<Demande> attendues = new ArrayList<>();
         attendues.add(0, demande(compte("CLIENT", "Awa Kouassi"), prestataire, 1));
 
-        Mesure<List<Demande>> une = mesurer(() -> demandes.findByPrestataireId(prestataire.id()));
+        Mesure<List<Demande>> une = mesurer(() -> demandes.findByPrestataireId(prestataire.id(), Pagination.premiere()).elements());
 
         attendues.add(0, demande(compte("CLIENT", "Moussa Traoré"), prestataire, 2));
         attendues.add(0, demande(compte("CLIENT", "Fanta Diabaté"), prestataire, 3));
         attendues.add(0, demande(compte("CLIENT", "Éric N'Guessan"), prestataire, 4));
-        Mesure<List<Demande>> quatre = mesurer(() -> demandes.findByPrestataireId(prestataire.id()));
+        Mesure<List<Demande>> quatre = mesurer(() -> demandes.findByPrestataireId(prestataire.id(), Pagination.premiere())
+            .elements());
 
         assertThat(une.instructions()).isEqualTo(1);
         assertThat(quatre.instructions()).as("une seule instruction pour 4 demandes et 4 clients").isEqualTo(1);
         assertThat(quatre.resultat()).usingRecursiveFieldByFieldElementComparator().containsExactlyElementsOf(attendues);
+    }
+
+    @Test
+    @DisplayName("demandes d'un client par pages (#32) : dates égales ; en suivant les curseurs, chaque demande une fois, dans l'ordre "
+        + "(date, identifiant) décroissant de PostgreSQL ; une instruction par page ; jamais celles d'un autre client")
+    void parClientParPages() {
+        Compte client = compte("CLIENT", "Awa Kouassi");
+        demande(client, compte("PRESTATAIRE", "Yao Plombier"), 1);
+        for (int i = 0; i < 3; i++) {
+            demande(client, compte("PRESTATAIRE", "Prestataire " + i), 2);
+        }
+        demande(client, null, 3);
+        demande(compte("CLIENT", "Autre client"), compte("PRESTATAIRE", "Autre"), 2);
+        List<UUID> oracle = jdbc.queryForList(
+            "SELECT id FROM demandes WHERE client_id = ? ORDER BY created_at DESC, id DESC", UUID.class, client.id());
+
+        List<Mesure<Tranche<Demande>>> pages = parcourir(2, pagination -> demandes.findByClientId(client.id(), pagination));
+
+        assertThat(pages).extracting(page -> page.resultat().elements().size()).containsExactly(2, 2, 1);
+        assertThat(pages).extracting(Mesure::instructions).containsOnly(1L);
+        assertThat(pages.stream().flatMap(page -> page.resultat().elements().stream()).map(Demande::getId).toList())
+            .isEqualTo(oracle);
+    }
+
+    @Test
+    @DisplayName("demandes reçues par pages (#32) : dates égales ; chaque demande une fois, dans l'ordre ; une instruction par page ; "
+        + "page exactement pleine : dernière")
+    void parPrestataireParPages() {
+        Compte prestataire = compte("PRESTATAIRE", "Yao Plombier");
+        for (int i = 0; i < 4; i++) {
+            demande(compte("CLIENT", "Client " + i), prestataire, i < 2 ? 1 : 2);
+        }
+        demande(compte("CLIENT", "Client du voisin"), compte("PRESTATAIRE", "Voisin"), 1);
+        List<UUID> oracle = jdbc.queryForList(
+            "SELECT id FROM demandes WHERE prestataire_id = ? ORDER BY created_at DESC, id DESC", UUID.class, prestataire.id());
+
+        List<Mesure<Tranche<Demande>>> pages = parcourir(2, pagination -> demandes.findByPrestataireId(prestataire.id(), pagination));
+
+        assertThat(pages).extracting(page -> page.resultat().elements().size()).containsExactly(2, 2);
+        assertThat(pages).extracting(Mesure::instructions).containsOnly(1L);
+        assertThat(pages.get(1).resultat().curseurSuivant()).isEmpty();
+        assertThat(pages.stream().flatMap(page -> page.resultat().elements().stream()).map(Demande::getId).toList())
+            .isEqualTo(oracle);
+    }
+
+    @Test
+    @DisplayName("client sans demande : page vide, sans suite ; taille maximale acceptée")
+    void sansDemande() {
+        Compte client = compte("CLIENT", "Awa Kouassi");
+
+        Tranche<Demande> vide = lectureSeule.execute(statut -> demandes.findByClientId(client.id(), new Pagination(100, null)));
+
+        assertThat(vide.elements()).isEmpty();
+        assertThat(vide.curseurSuivant()).isEmpty();
     }
 
     @Test
@@ -221,6 +279,22 @@ class DemandePersistenceAdapterIT extends AvecPostgresReel {
 
     private <T> Mesure<T> mesurer(Supplier<T> lecture) {
         return mesurerDans(lectureSeule, lecture);
+    }
+
+    /** Toutes les pages d'une liste, en suivant les curseurs ; chacune mesurée. */
+    private <T> List<Mesure<Tranche<T>>> parcourir(int taille, Function<Pagination, Tranche<T>> lecture) {
+        List<Mesure<Tranche<T>>> pages = new ArrayList<>();
+        Pagination pagination = new Pagination(taille, null);
+        for (int garde = 0; garde < 100; garde++) {
+            Pagination courante = pagination;
+            Mesure<Tranche<T>> page = mesurer(() -> lecture.apply(courante));
+            pages.add(page);
+            if (page.resultat().curseurSuivant().isEmpty()) {
+                return pages;
+            }
+            pagination = new Pagination(taille, page.resultat().suivant());
+        }
+        throw new AssertionError("plus de 100 pages : les curseurs ne progressent pas");
     }
 
     private <T> Mesure<T> mesurerEnEcriture(Supplier<T> operation) {

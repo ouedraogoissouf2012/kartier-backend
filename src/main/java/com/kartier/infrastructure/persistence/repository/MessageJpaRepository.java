@@ -1,11 +1,12 @@
 package com.kartier.infrastructure.persistence.repository;
 
 import com.kartier.infrastructure.persistence.entity.MessageEntity;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,12 +27,25 @@ public interface MessageJpaRepository extends JpaRepository<MessageEntity, UUID>
     @Query(AVEC_AUTEUR + "WHERE m.id = :id")
     Optional<MessageAvecAuteur> findAvecAuteurById(@Param("id") UUID id);
 
+    /**
+     * Première page de l'historique d'une conversation : les messages les plus récents, et le nom de leur auteur
+     * ({@link #AVEC_AUTEUR}) ; l'identifiant départage deux messages de même date, pour un ordre total (#32, ADR 0013).
+     * Avant #32, l'historique était lu du plus ancien au plus récent : sa première page ne montrait jamais les derniers
+     * messages d'une conversation de plus de 50 messages.
+     */
     @Query(AVEC_AUTEUR + """
         WHERE m.conversationId = :conversationId
-        ORDER BY m.createdAt ASC
+        ORDER BY m.createdAt DESC, m.id DESC
         """)
-    List<MessageAvecAuteur> findAvecAuteurByConversationId(
-        @Param("conversationId") UUID conversationId,
-        Pageable pageable
-    );
+    List<MessageAvecAuteur> findAvecAuteurByConversationId(@Param("conversationId") UUID conversationId, Limit limite);
+
+    /** Page suivante de {@link #findAvecAuteurByConversationId} : les messages qui précèdent la position (date, id). */
+    @Query(AVEC_AUTEUR + """
+        WHERE m.conversationId = :conversationId
+          AND m.createdAt <= :date AND (m.createdAt < :date OR (m.createdAt = :date AND m.id < :id))
+        ORDER BY m.createdAt DESC, m.id DESC
+        """)
+    List<MessageAvecAuteur> findAvecAuteurByConversationIdApres(@Param("conversationId") UUID conversationId,
+                                                                @Param("date") LocalDateTime date, @Param("id") UUID id,
+                                                                Limit limite);
 }

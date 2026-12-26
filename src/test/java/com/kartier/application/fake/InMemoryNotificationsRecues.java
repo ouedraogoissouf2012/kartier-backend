@@ -1,17 +1,19 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.fake.PagesEnMemoire.Sens;
 import com.kartier.application.port.out.LoadNotificationsRecuesPort;
 import com.kartier.application.port.out.MarkNotificationsLuesPort;
 import com.kartier.domain.model.NotificationRecue;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Boîte de réception in-app en mémoire (substitut LSP de {@code NotificationsRecuesPersistenceAdapter}).
- * Respecte le contrat du port : notifications d'un destinataire, les plus récentes d'abord.
+ * Respecte le contrat du port : notifications d'un destinataire, les plus récentes d'abord, par pages (#32).
  */
 public class InMemoryNotificationsRecues implements LoadNotificationsRecuesPort, MarkNotificationsLuesPort {
 
@@ -24,10 +26,9 @@ public class InMemoryNotificationsRecues implements LoadNotificationsRecuesPort,
     }
 
     @Override
-    public List<NotificationRecue> findByDestinataire(UUID destinataireId) {
-        return de(destinataireId).stream()
-            .sorted(Comparator.comparing(NotificationRecue::createdAt).reversed())
-            .toList();
+    public Tranche<NotificationRecue> findByDestinataire(UUID destinataireId, Pagination pagination) {
+        return PagesEnMemoire.page(de(destinataireId), NotificationRecue::createdAt, NotificationRecue::id, Sens.DECROISSANT,
+            pagination);
     }
 
     @Override

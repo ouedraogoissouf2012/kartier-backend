@@ -3,6 +3,9 @@ package com.kartier.infrastructure.persistence.adapter;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.StatutDemande;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.persistence.entity.DemandeEntity;
 import com.kartier.infrastructure.persistence.repository.DemandeAvecNoms;
 import com.kartier.infrastructure.persistence.repository.DemandeJpaRepository;
@@ -14,6 +17,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
@@ -104,33 +108,68 @@ class DemandePersistenceAdapterTest {
     }
 
     @Test
-    @DisplayName("demandes d'un client : une seule requête, l'ordre du dépôt et les noms de chaque demande conservés")
+    @DisplayName("demandes d'un client, première page : une requête bornée à taille + 1, l'ordre du dépôt et les noms conservés")
     void parClient() {
         DemandeEntity autre = terminee();
         autre.setId(UUID.fromString("dddddddd-0000-0000-0000-000000000005"));
         autre.setPrestataireId(null);
-        when(demandes.findAvecNomsByClientId(CLIENT)).thenReturn(List.of(
+        when(demandes.findAvecNomsByClientId(CLIENT, Limit.of(51))).thenReturn(List.of(
             new DemandeAvecNoms(terminee(), "Awa Kouassi", "Yao Plombier"),
             new DemandeAvecNoms(autre, "Awa Kouassi", null)));
 
-        List<Demande> lues = adapter.findByClientId(CLIENT);
+        Tranche<Demande> lues = adapter.findByClientId(CLIENT, Pagination.premiere());
 
-        assertThat(lues).extracting(Demande::getId).containsExactly(DEMANDE, autre.getId());
-        assertThat(lues).extracting(Demande::getPrestataireNom).containsExactly("Yao Plombier", null);
-        assertThat(lues).extracting(Demande::getClientNom).containsOnly("Awa Kouassi");
-        verify(demandes).findAvecNomsByClientId(CLIENT);
+        assertThat(lues.elements()).extracting(Demande::getId).containsExactly(DEMANDE, autre.getId());
+        assertThat(lues.elements()).extracting(Demande::getPrestataireNom).containsExactly("Yao Plombier", null);
+        assertThat(lues.elements()).extracting(Demande::getClientNom).containsOnly("Awa Kouassi");
+        assertThat(lues.curseurSuivant()).isEmpty();
+        verify(demandes).findAvecNomsByClientId(CLIENT, Limit.of(51));
         verifyNoMoreInteractions(demandes);
     }
 
     @Test
-    @DisplayName("demandes reçues par un prestataire : une seule requête, les noms de chaque demande conservés")
+    @DisplayName("demandes d'un client, page suivante : la requête après la position du curseur ; une ligne de trop : page suivie")
+    void parClientApresCurseur() {
+        Curseur apres = new Curseur(CLOTURE.minusDays(1), UUID.fromString("dddddddd-0000-0000-0000-0000000000ff"));
+        DemandeEntity deTrop = terminee();
+        deTrop.setId(UUID.fromString("dddddddd-0000-0000-0000-000000000003"));
+        when(demandes.findAvecNomsByClientIdApres(CLIENT, apres.date(), apres.id(), Limit.of(2))).thenReturn(List.of(
+            new DemandeAvecNoms(terminee(), "Awa Kouassi", "Yao Plombier"),
+            new DemandeAvecNoms(deTrop, "Awa Kouassi", "Yao Plombier")));
+
+        Tranche<Demande> lues = adapter.findByClientId(CLIENT, new Pagination(1, apres));
+
+        assertThat(lues.elements()).singleElement().usingRecursiveComparison().isEqualTo(attendue("Awa Kouassi", "Yao Plombier"));
+        assertThat(lues.suivant()).as("position de la dernière demande rendue, pas de la ligne de trop")
+            .isEqualTo(new Curseur(CLOTURE.minusDays(2), DEMANDE));
+        verify(demandes).findAvecNomsByClientIdApres(CLIENT, apres.date(), apres.id(), Limit.of(2));
+        verifyNoMoreInteractions(demandes);
+    }
+
+    @Test
+    @DisplayName("demandes reçues par un prestataire : une seule requête bornée, les noms de chaque demande conservés")
     void parPrestataire() {
-        when(demandes.findAvecNomsByPrestataireId(PRESTATAIRE))
+        when(demandes.findAvecNomsByPrestataireId(PRESTATAIRE, Limit.of(11)))
             .thenReturn(List.of(new DemandeAvecNoms(terminee(), "Awa Kouassi", "Yao Plombier")));
 
-        assertThat(adapter.findByPrestataireId(PRESTATAIRE)).singleElement().usingRecursiveComparison()
-            .isEqualTo(attendue("Awa Kouassi", "Yao Plombier"));
-        verify(demandes).findAvecNomsByPrestataireId(PRESTATAIRE);
+        assertThat(adapter.findByPrestataireId(PRESTATAIRE, new Pagination(10, null)).elements()).singleElement()
+            .usingRecursiveComparison().isEqualTo(attendue("Awa Kouassi", "Yao Plombier"));
+        verify(demandes).findAvecNomsByPrestataireId(PRESTATAIRE, Limit.of(11));
+        verifyNoMoreInteractions(demandes);
+    }
+
+    @Test
+    @DisplayName("demandes reçues, page suivante : la requête après la position du curseur")
+    void parPrestataireApresCurseur() {
+        Curseur apres = new Curseur(CLOTURE, UUID.fromString("dddddddd-0000-0000-0000-0000000000ff"));
+        when(demandes.findAvecNomsByPrestataireIdApres(PRESTATAIRE, apres.date(), apres.id(), Limit.of(11)))
+            .thenReturn(List.of(new DemandeAvecNoms(terminee(), "Awa Kouassi", "Yao Plombier")));
+
+        Tranche<Demande> lues = adapter.findByPrestataireId(PRESTATAIRE, new Pagination(10, apres));
+
+        assertThat(lues.elements()).extracting(Demande::getId).containsExactly(DEMANDE);
+        assertThat(lues.curseurSuivant()).isEmpty();
+        verify(demandes).findAvecNomsByPrestataireIdApres(PRESTATAIRE, apres.date(), apres.id(), Limit.of(11));
         verifyNoMoreInteractions(demandes);
     }
 

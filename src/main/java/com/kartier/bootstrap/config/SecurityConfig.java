@@ -2,6 +2,7 @@ package com.kartier.bootstrap.config;
 
 import com.kartier.infrastructure.security.JwtAuthenticationFilter;
 import com.kartier.web.config.IdentifiantCorrelation;
+import com.kartier.web.pagination.PaginationHttp;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -59,8 +60,9 @@ public class SecurityConfig {
         config.setAllowedOrigins(List.of("http://localhost:4200", "http://localhost:3000"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        // #28 : le client web lit l'identifiant de corrélation d'une réponse (également dans le corps d'une erreur).
-        config.setExposedHeaders(List.of(IdentifiantCorrelation.ENTETE));
+        // #28 : le client web lit l'identifiant de corrélation d'une réponse (également dans le corps d'une erreur) ;
+        // #32 : et le curseur de la page suivante d'une liste.
+        config.setExposedHeaders(List.of(IdentifiantCorrelation.ENTETE, PaginationHttp.ENTETE_CURSEUR_SUIVANT));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

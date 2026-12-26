@@ -6,10 +6,9 @@ import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.domain.exception.AccesLitigeRefuseException;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.litige.Litige;
+import com.kartier.domain.model.pagination.Tranche;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 /** File d'examen des litiges (#9), réservée aux administrateurs actifs (vérifiés en base, #29). */
 @Service
@@ -25,11 +24,11 @@ public class ListerLitigesAdminService implements ListerLitigesAdminUseCase {
     }
 
     @Override
-    public List<Litige> execute(Query query) {
+    public Tranche<Litige> execute(Query query) {
         loadUserPort.findById(query.adminId())
             .filter(User::isAdmin)
             .filter(User::isActif)
             .orElseThrow(AccesLitigeRefuseException::reserveAuxAdministrateurs);
-        return loadLitigePort.findByStatutIn(query.statuts());
+        return loadLitigePort.findByStatutIn(query.statuts(), query.pagination());
     }
 }

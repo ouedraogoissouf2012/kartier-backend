@@ -2,6 +2,8 @@ package com.kartier.application.port.out;
 
 import com.kartier.domain.model.litige.Litige;
 import com.kartier.domain.model.litige.StatutLitige;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 
 import java.util.List;
 import java.util.Optional;
@@ -19,6 +21,9 @@ public interface LoadLitigePort {
      */
     List<Litige> findByDemandeId(UUID demandeId);
 
-    /** Les litiges à l'un de ces statuts, le plus ancien ouvert d'abord (file d'examen des administrateurs). */
-    List<Litige> findByStatutIn(Set<StatutLitige> statuts);
+    /**
+     * Une page des litiges à l'un de ces statuts, le plus ancien ouvert d'abord (date d'ouverture, puis identifiant
+     * croissant), après le curseur de la pagination (file d'examen des administrateurs, #32, ADR 0013).
+     */
+    Tranche<Litige> findByStatutIn(Set<StatutLitige> statuts, Pagination pagination);
 }
