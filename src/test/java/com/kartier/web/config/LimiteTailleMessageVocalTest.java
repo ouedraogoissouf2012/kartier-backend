@@ -45,6 +45,10 @@ class LimiteTailleMessageVocalTest {
         assertThat(json.readTree(reponse.getContentAsByteArray()).get("status").asInt()).isEqualTo(413);
         assertThat(json.readTree(reponse.getContentAsByteArray()).get("message").asText())
             .isEqualTo("Le message vocal dépasse la taille maximale de 2 Mo");
+        // #28 : le même code que le refus du domaine, et l'identifiant de corrélation de la requête.
+        assertThat(json.readTree(reponse.getContentAsByteArray()).get("code").asText()).isEqualTo("MESSAGE_VOCAL_TROP_VOLUMINEUX");
+        assertThat(json.readTree(reponse.getContentAsByteArray()).get("correlationId").asText())
+            .isEqualTo(IdentifiantCorrelation.de(requete));
     }
 
     @Test

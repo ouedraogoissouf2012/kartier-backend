@@ -31,17 +31,23 @@ import java.util.UUID;
  * en cours d'examen ou déjà validé ; 413 au-delà de 5 Mo ; 415 requête non multipart.
  */
 @RestController
-@RequestMapping("/api/v1/prestataires/kyc")
+@RequestMapping(KycController.CHEMIN)
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('PRESTATAIRE')")
 @Tag(name = "KYC", description = "Vérification d'identité des prestataires")
 @SecurityRequirement(name = "bearerAuth")
 public class KycController {
 
+    /** Racine des routes du prestataire pour sa vérification d'identité. */
+    public static final String CHEMIN = "/api/v1/prestataires/kyc";
+
+    /** Soumission de la pièce, relative à {@link #CHEMIN} ; le gestionnaire d'erreurs nomme cette limite de taille (#28). */
+    public static final String SOUMISSION = "/submit";
+
     private final SoumettreKycUseCase soumettreKycUseCase;
     private final GetStatutKycUseCase getStatutKycUseCase;
 
-    @PostMapping(path = "/submit", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(path = SOUMISSION, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Soumettre sa pièce d'identité (partie « document » : JPEG, PNG ou PDF, 5 Mo au plus) ; "
         + "possible si rien n'a été soumis ou après un refus")
     public ResponseEntity<StatutKycResponse> soumettre(@RequestPart("document") MultipartFile document,

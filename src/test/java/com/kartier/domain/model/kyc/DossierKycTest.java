@@ -1,5 +1,6 @@
 package com.kartier.domain.model.kyc;
 
+import com.kartier.domain.exception.CodeRefus;
 import com.kartier.domain.exception.ConflitKycException;
 import com.kartier.domain.exception.DecisionKycInvalideException;
 import org.junit.jupiter.api.DisplayName;
@@ -230,7 +231,8 @@ class DossierKycTest {
 
             assertThatThrownBy(() -> decide.decider(decision, ADMIN, "Motif", MAINTENANT))
                 .isInstanceOf(ConflitKycException.class)
-                .hasMessage("Ce dossier est " + statut + " : seul un dossier en attente (PENDING) peut être validé ou refusé");
+                .hasMessage("Ce dossier est " + statut.libelle() + " : seul un dossier en attente peut être validé ou refusé")
+                .extracting(erreur -> ((ConflitKycException) erreur).getCode()).isEqualTo(CodeRefus.DOSSIER_KYC_DEJA_DECIDE);
         }
 
         @Test

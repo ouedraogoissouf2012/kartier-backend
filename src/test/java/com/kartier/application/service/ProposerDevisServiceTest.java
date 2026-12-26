@@ -168,7 +168,7 @@ class ProposerDevisServiceTest {
     @DisplayName("aucune notification si l'enregistrement échoue (autre devis enregistré entre-temps)")
     void pasDeNotificationSiLAjoutEchoue() {
         demandes.existe(demande(StatutDemande.OUVERTE));
-        devis.echouerAuProchainAjout(new ConflitDevisException("un autre devis vient d'être proposé"));
+        devis.echouerAuProchainAjout(ConflitDevisException.autreDevisPropose());
 
         assertThatThrownBy(() -> service.execute(new Command(DEMANDE, PRESTATAIRE, 25_000, "Travaux")))
             .isInstanceOf(ConflitDevisException.class);
@@ -180,7 +180,7 @@ class ProposerDevisServiceTest {
     void pasDeNotificationSiLeRemplacementEchoue() {
         demandes.existe(demande(StatutDemande.OUVERTE));
         devis.existe(devisExistant(StatutDevis.PROPOSE));
-        devis.echouerALaProchaineCloture(new ConflitDevisException("le devis vient d'être accepté"));
+        devis.echouerALaProchaineCloture(ConflitDevisException.devisModifie());
 
         assertThatThrownBy(() -> service.execute(new Command(DEMANDE, PRESTATAIRE, 30_000, "Travaux")))
             .isInstanceOf(ConflitDevisException.class);

@@ -10,6 +10,7 @@ import com.kartier.domain.model.statistiques.DemandesParStatut;
 import com.kartier.domain.model.statistiques.FenetreStatistiques;
 import com.kartier.domain.model.statistiques.PeriodeStatistiques;
 import com.kartier.domain.model.statistiques.StatistiquesPrestataire;
+import com.kartier.domain.exception.UtilisateurIntrouvableException;
 import com.kartier.infrastructure.security.JwtAdapter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -46,6 +47,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -87,6 +89,8 @@ class UserControllerTest {
             evaluer()
                 .andExpect(status().isGone())
                 .andExpect(jsonPath("$.status").value(410))
+                .andExpect(jsonPath("$.code").value("ROUTE_RETIREE"))
+                .andExpect(jsonPath("$.correlationId").isNotEmpty())
                 .andExpect(jsonPath("$.message", containsString("POST /api/v1/demandes/{id}/review")));
 
             verifyNoInteractions(getPrestataireProfileUseCase, updateProfileUseCase, getStatistiquesPrestataireUseCase);
@@ -102,6 +106,35 @@ class UserControllerTest {
             return mvc.perform(post("/api/v1/users/evaluations")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"evalueId\":\"bbbbbbbb-0000-0000-0000-000000000002\",\"note\":5}"));
+        }
+    }
+
+    /** Identifiant inconnu (#28 ; partie « 500 » de #81) : 404 typé, sur le profil public comme sur son propre profil. */
+    @Nested
+    class UtilisateurIntrouvable {
+
+        @Test
+        @WithMockUser(username = UTILISATEUR)
+        @DisplayName("GET /users/{inconnu}/profile : 404 UTILISATEUR_INTROUVABLE (500 avant #28)")
+        void profilInconnu() throws Exception {
+            when(getPrestataireProfileUseCase.execute(any())).thenThrow(new UtilisateurIntrouvableException());
+
+            mvc.perform(get("/api/v1/users/{id}/profile", "bbbbbbbb-0000-0000-0000-000000000099"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value("UTILISATEUR_INTROUVABLE"))
+                .andExpect(jsonPath("$.message").value("Utilisateur introuvable"));
+        }
+
+        @Test
+        @WithMockUser(username = UTILISATEUR)
+        @DisplayName("PUT /users/me d'un compte disparu : 404 UTILISATEUR_INTROUVABLE (500 avant #28)")
+        void compteDuJetonDisparu() throws Exception {
+            when(updateProfileUseCase.execute(any())).thenThrow(new UtilisateurIntrouvableException());
+
+            mvc.perform(put("/api/v1/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"nom\": \"Awa\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("UTILISATEUR_INTROUVABLE"));
         }
     }
 

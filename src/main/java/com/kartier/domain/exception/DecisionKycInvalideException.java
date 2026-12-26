@@ -3,10 +3,10 @@ package com.kartier.domain.exception;
 import com.kartier.domain.model.kyc.DossierKyc;
 
 /** Décision d'un administrateur refusée par le domaine (#8), traduite en 400. */
-public class DecisionKycInvalideException extends RuntimeException {
+public class DecisionKycInvalideException extends SaisieInvalideException {
 
     private DecisionKycInvalideException(String message) {
-        super(message);
+        super(CodeRefus.DECISION_KYC_INVALIDE, message);
     }
 
     /** Un administrateur ne prononce que APPROVED ou REJECTED. */

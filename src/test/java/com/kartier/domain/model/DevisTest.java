@@ -1,6 +1,7 @@
 package com.kartier.domain.model;
 
 import com.kartier.domain.exception.AccesDevisRefuseException;
+import com.kartier.domain.exception.CodeRefus;
 import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.exception.DevisInvalideException;
 import org.junit.jupiter.api.DisplayName;
@@ -98,7 +99,8 @@ class DevisTest {
         void demandeFermee(StatutDemande statutDemande) {
             assertThatThrownBy(() -> Devis.proposer(demande(statutDemande), PRESTATAIRE, 25_000, "Travaux", MAINTENANT))
                 .isInstanceOf(ConflitDevisException.class)
-                .hasMessageContaining(statutDemande.name());
+                .hasMessage("Cette demande est " + statutDemande.libelle() + " : elle n'accepte plus de devis")
+                .extracting(erreur -> ((ConflitDevisException) erreur).getCode()).isEqualTo(CodeRefus.DEMANDE_CLOSE);
         }
 
         @Test
@@ -229,7 +231,8 @@ class DevisTest {
         void devisNonPropose(StatutDevis statut) {
             assertThatThrownBy(() -> devis(statut).accepter(demande(StatutDemande.OUVERTE), CLIENT, MAINTENANT))
                 .isInstanceOf(ConflitDevisException.class)
-                .hasMessageContaining(statut.name());
+                .hasMessage("Ce devis a déjà été " + statut.libelle() + " : il ne peut plus être accepté")
+                .extracting(erreur -> ((ConflitDevisException) erreur).getCode()).isEqualTo(CodeRefus.DEVIS_CLOS);
         }
 
         @ParameterizedTest(name = "demande {0}")
@@ -238,7 +241,8 @@ class DevisTest {
         void demandeFermee(StatutDemande statutDemande) {
             assertThatThrownBy(() -> devis(StatutDevis.PROPOSE).accepter(demande(statutDemande), CLIENT, MAINTENANT))
                 .isInstanceOf(ConflitDevisException.class)
-                .hasMessageContaining(statutDemande.name());
+                .hasMessage("Cette demande est " + statutDemande.libelle() + " : elle n'accepte plus de devis")
+                .extracting(erreur -> ((ConflitDevisException) erreur).getCode()).isEqualTo(CodeRefus.DEMANDE_CLOSE);
         }
 
         @Test
@@ -310,7 +314,8 @@ class DevisTest {
         void devisNonPropose(StatutDevis statut) {
             assertThatThrownBy(() -> devis(statut).refuser(demande(StatutDemande.OUVERTE), CLIENT, MAINTENANT))
                 .isInstanceOf(ConflitDevisException.class)
-                .hasMessageContaining(statut.name());
+                .hasMessage("Ce devis a déjà été " + statut.libelle() + " : il ne peut plus être refusé")
+                .extracting(erreur -> ((ConflitDevisException) erreur).getCode()).isEqualTo(CodeRefus.DEVIS_CLOS);
         }
 
         @ParameterizedTest(name = "demande {0}")

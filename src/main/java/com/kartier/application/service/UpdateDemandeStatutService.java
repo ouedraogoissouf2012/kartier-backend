@@ -5,6 +5,7 @@ import com.kartier.application.port.out.EffacerPositionSuiviPort;
 import com.kartier.application.port.out.LockDemandePort;
 import com.kartier.application.port.out.NotificationPort;
 import com.kartier.application.port.out.SaveDemandePort;
+import com.kartier.domain.exception.AccesDemandeRefuseException;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Notification;
 import com.kartier.domain.model.ParticipantDemande;
@@ -45,8 +46,10 @@ public class UpdateDemandeStatutService implements UpdateDemandeStatutUseCase {
 
     @Override
     public Demande execute(Command command) {
+        // Demande inconnue : le même refus qu'une demande d'autrui (#28) ; un tiers ne distingue pas les deux cas
+        // (anti-énumération, #22, ADR 0007).
         Demande existante = lockDemandePort.chargerEtVerrouiller(command.demandeId())
-            .orElseThrow(() -> new IllegalArgumentException("Demande introuvable"));
+            .orElseThrow(AccesDemandeRefuseException::demandeInaccessible);
 
         Demande modifiee = existante.changerStatut(command.userId(), command.nouveauStatut());
         Demande saved = saveDemandePort.save(modifiee);

@@ -5,8 +5,8 @@ package com.kartier.domain.exception;
  * description ou motivation absente, trop courte, trop longue ou avec un caractère de contrôle, décision incomplète
  * ou ambiguë.
  */
-public class LitigeInvalideException extends RuntimeException {
+public class LitigeInvalideException extends SaisieInvalideException {
     public LitigeInvalideException(String message) {
-        super(message);
+        super(CodeRefus.LITIGE_INVALIDE, message);
     }
 }

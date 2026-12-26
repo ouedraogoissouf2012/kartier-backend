@@ -6,6 +6,8 @@ import com.kartier.domain.model.PrestataireProfile;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.statistiques.PeriodeStatistiques;
 import com.kartier.web.dto.request.UpdateProfileRequest;
+import com.kartier.web.config.IdentifiantCorrelation;
+import com.kartier.web.dto.response.CodeErreurHttp;
 import com.kartier.web.dto.response.ErrorResponse;
 import com.kartier.web.dto.response.PrestataireProfileResponse;
 import com.kartier.web.dto.response.PrestataireStatsResponse;
@@ -13,6 +15,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -96,9 +99,10 @@ public class UserController {
     @Deprecated
     @PostMapping("/evaluations")
     @Operation(summary = "Retirée : répond 410. Utiliser POST /api/v1/demandes/{id}/review", deprecated = true)
-    public ResponseEntity<ErrorResponse> submitEvaluationRetiree() {
-        return ResponseEntity.status(HttpStatus.GONE).body(ErrorResponse.of(410,
-            "Route retirée : une évaluation se donne sur une demande terminée, via POST /api/v1/demandes/{id}/review"));
+    public ResponseEntity<ErrorResponse> submitEvaluationRetiree(HttpServletRequest requete) {
+        return ResponseEntity.status(HttpStatus.GONE).body(ErrorResponse.of(410, CodeErreurHttp.ROUTE_RETIREE.name(),
+            "Route retirée : une évaluation se donne sur une demande terminée, via POST /api/v1/demandes/{id}/review",
+            IdentifiantCorrelation.de(requete)));
     }
 
     private PrestataireProfileResponse toResponse(PrestataireProfile p) {

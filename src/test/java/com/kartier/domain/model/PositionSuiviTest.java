@@ -1,6 +1,7 @@
 package com.kartier.domain.model;
 
 import com.kartier.domain.exception.AccesSuiviRefuseException;
+import com.kartier.domain.exception.CodeRefus;
 import com.kartier.domain.exception.ConflitSuiviException;
 import com.kartier.domain.exception.CoordonneesInvalidesException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
@@ -99,7 +100,8 @@ class PositionSuiviTest {
         void horsIntervention(StatutDemande statut) {
             assertThatThrownBy(() -> PositionSuivi.publier(demande(statut), PRESTATAIRE, 5.3, -4.0, MAINTENANT))
                 .isInstanceOf(ConflitSuiviException.class)
-                .hasMessage("La demande est " + statut + " : le suivi n'est possible que pendant l'intervention (EN_COURS)");
+                .hasMessage("Le suivi n'est possible que pendant l'intervention : cette demande est " + statut.libelle())
+                .extracting(erreur -> ((ConflitSuiviException) erreur).getCode()).isEqualTo(CodeRefus.SUIVI_HORS_INTERVENTION);
         }
 
         @Test

@@ -8,7 +8,7 @@ public class DemandeIntrouvableException extends RessourceIntrouvableException {
     private final UUID demandeId;
 
     public DemandeIntrouvableException(UUID demandeId) {
-        super("Demande introuvable");
+        super(CodeRefus.DEMANDE_INTROUVABLE, "Demande introuvable");
         this.demandeId = demandeId;
     }
 

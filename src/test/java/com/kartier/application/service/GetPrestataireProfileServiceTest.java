@@ -4,6 +4,9 @@ import com.kartier.application.fake.HorlogeDeTest;
 import com.kartier.application.fake.InMemoryProfileStore;
 import com.kartier.application.fake.InMemoryUserStore;
 import com.kartier.application.fake.Utilisateurs;
+import com.kartier.domain.exception.CodeRefus;
+import com.kartier.domain.exception.RefusMetierException;
+import com.kartier.domain.exception.UtilisateurIntrouvableException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Evaluation;
 import com.kartier.domain.model.PrestataireProfile;
@@ -128,11 +131,12 @@ class GetPrestataireProfileServiceTest {
     }
 
     @Test
-    @DisplayName("utilisateur introuvable : erreur explicite")
+    @DisplayName("utilisateur introuvable : 404 typé (#28 ; partie « 500 » de #81)")
     void introuvable() {
         assertThatThrownBy(() -> service.execute(PRESTATAIRE))
-            .isInstanceOf(RuntimeException.class)
-            .hasMessageContaining("introuvable");
+            .isExactlyInstanceOf(UtilisateurIntrouvableException.class)
+            .hasMessage("Utilisateur introuvable")
+            .extracting(erreur -> ((RefusMetierException) erreur).getCode()).isEqualTo(CodeRefus.UTILISATEUR_INTROUVABLE);
     }
 
     private static ServiceOffert serviceOffert(UUID prestataire) {

@@ -2,6 +2,7 @@ package com.kartier.infrastructure.persistence.adapter;
 
 import com.kartier.application.port.out.ProfilePort;
 import com.kartier.application.port.out.UpdateUserPort;
+import com.kartier.application.port.out.VerifierQuartierPort;
 import com.kartier.domain.model.Evaluation;
 import com.kartier.domain.model.ServiceOffert;
 import com.kartier.domain.model.User;
@@ -19,7 +20,7 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-public class ProfilePersistenceAdapter implements ProfilePort, UpdateUserPort {
+public class ProfilePersistenceAdapter implements ProfilePort, UpdateUserPort, VerifierQuartierPort {
 
     private final ServiceOffertJpaRepository serviceRepo;
     private final EvaluationJpaRepository evaluationRepo;
@@ -58,6 +59,13 @@ public class ProfilePersistenceAdapter implements ProfilePort, UpdateUserPort {
         return quartierRepo.findById(quartierId)
             .map(q -> q.getNom() + ", " + q.getVille())
             .orElse("Quartier inconnu");
+    }
+
+    // ---- VerifierQuartierPort ----
+
+    @Override
+    public boolean existe(UUID quartierId) {
+        return quartierRepo.existsById(quartierId);
     }
 
     // ---- UpdateUserPort ----

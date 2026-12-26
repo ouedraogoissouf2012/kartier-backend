@@ -18,6 +18,16 @@ public enum StatutKyc {
     APPROVED,
     REJECTED;
 
+    /** Libellé présentable dans un message à l'utilisateur (#28) : « ce dossier est validé ». */
+    public String libelle() {
+        return switch (this) {
+            case NOT_SUBMITTED -> "sans pièce soumise";
+            case PENDING -> "en attente";
+            case APPROVED -> "validé";
+            case REJECTED -> "refusé";
+        };
+    }
+
     /**
      * Une pièce se soumet si l'on n'en a jamais soumis, ou si la précédente a été refusée. Jamais pendant l'examen :
      * l'administrateur doit décider sur le document qu'il a vu, pas sur un document remplacé entre-temps.

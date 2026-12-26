@@ -68,7 +68,7 @@ public class DossierKycPersistenceAdapter implements LoadDossierKycPort, SaveDos
             apres.getStatut(), apres.getCleDocument(), apres.getTypeDocument(),
             apres.getSoumisLe(), apres.getDecideLe(), apres.getDecidePar(), apres.getMotifRefus());
         if (modifies == 0) {
-            throw new ConflitKycException("Ce dossier vient d'être modifié : rechargez-le avant de recommencer");
+            throw ConflitKycException.dossierModifie();
         }
         return apres;
     }
@@ -79,8 +79,7 @@ public class DossierKycPersistenceAdapter implements LoadDossierKycPort, SaveDos
             return toDomain(repository.saveAndFlush(toEntity(dossier)));
         } catch (DataIntegrityViolationException violation) {
             if (estUneViolationDUnicite(violation)) {
-                throw new ConflitKycException(
-                    "Une pièce d'identité vient d'être soumise pour ce compte : rechargez votre dossier");
+                throw ConflitKycException.soumissionConcurrente();
             }
             throw violation;
         }

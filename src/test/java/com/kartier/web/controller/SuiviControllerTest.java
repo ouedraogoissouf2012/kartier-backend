@@ -156,7 +156,8 @@ class SuiviControllerTest {
 
             publier("{\"latitude\": 5.3364, \"longitude\": -4.0267}")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(containsString("TERMINEE")));
+                .andExpect(jsonPath("$.code").value("SUIVI_HORS_INTERVENTION"))
+                .andExpect(jsonPath("$.message").value("Le suivi n'est possible que pendant l'intervention : cette demande est terminée"));
         }
 
         @ParameterizedTest(name = "attente {0} ns ⇒ Retry-After {1}")

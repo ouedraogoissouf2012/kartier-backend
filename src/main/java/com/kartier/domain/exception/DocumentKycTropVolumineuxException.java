@@ -6,6 +6,6 @@ import com.kartier.domain.model.kyc.DocumentKyc;
 public class DocumentKycTropVolumineuxException extends DocumentKycInvalideException {
 
     public DocumentKycTropVolumineuxException() {
-        super("Le document dépasse la taille maximale de " + DocumentKyc.TAILLE_MAX_OCTETS / (1024 * 1024) + " Mo");
+        super(CodeRefus.DOCUMENT_KYC_TROP_VOLUMINEUX, "Le document dépasse la taille maximale de " + DocumentKyc.TAILLE_MAX_OCTETS / (1024 * 1024) + " Mo");
     }
 }

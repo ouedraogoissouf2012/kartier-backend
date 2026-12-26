@@ -192,12 +192,13 @@ class DevisControllerTest {
         @WithMockUser(username = UTILISATEUR)
         @DisplayName("conflit d'état (devis déjà accepté, demande close) : 409 avec son message")
         void conflit() throws Exception {
-            when(proposerDevisUseCase.execute(any())).thenThrow(new ConflitDevisException("Un devis a déjà été accepté"));
+            when(proposerDevisUseCase.execute(any())).thenThrow(ConflitDevisException.dejaAccepte());
 
             proposer("{\"montantXof\": 25000, \"description\": \"Travaux\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
-                .andExpect(jsonPath("$.message").value("Un devis a déjà été accepté"));
+                .andExpect(jsonPath("$.code").value("DEVIS_DEJA_ACCEPTE"))
+                .andExpect(jsonPath("$.message").value("Un devis a déjà été accepté pour cette demande : il n'est plus modifiable"));
         }
 
         @Test
@@ -303,15 +304,17 @@ class DevisControllerTest {
         @WithMockUser(username = UTILISATEUR)
         @DisplayName("devis qui n'est plus en attente, ou expiré : 409")
         void conflits() throws Exception {
-            when(accepterDevisUseCase.execute(any())).thenThrow(new ConflitDevisException("Ce devis a expiré"));
-            when(refuserDevisUseCase.execute(any())).thenThrow(new ConflitDevisException("Ce devis est ACCEPTE"));
+            when(accepterDevisUseCase.execute(any())).thenThrow(ConflitDevisException.expire("02/01/2027 à 10:00"));
+            when(refuserDevisUseCase.execute(any())).thenThrow(ConflitDevisException.clos(StatutDevis.ACCEPTE, "refusé"));
 
             mvc.perform(put("/api/v1/devis/{id}/accepter", DEVIS))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Ce devis a expiré"));
+                .andExpect(jsonPath("$.code").value("DEVIS_EXPIRE"))
+                .andExpect(jsonPath("$.message").value("Ce devis a expiré le 02/01/2027 à 10:00 : demandez-en un nouveau au prestataire"));
             mvc.perform(put("/api/v1/devis/{id}/refuser", DEVIS))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Ce devis est ACCEPTE"));
+                .andExpect(jsonPath("$.code").value("DEVIS_CLOS"))
+                .andExpect(jsonPath("$.message").value("Ce devis a déjà été accepté : il ne peut plus être refusé"));
         }
     }
 

@@ -168,11 +168,12 @@ class AdminKycControllerTest {
         @DisplayName("dossier déjà décidé : 409 ; aucun dossier : 404")
         void conflitEtAbsence() throws Exception {
             when(deciderKycUseCase.execute(any()))
-                .thenThrow(new ConflitKycException("Ce dossier est APPROVED"))
+                .thenThrow(ConflitKycException.dejaDecide(StatutKyc.APPROVED))
                 .thenThrow(new DossierKycIntrouvableException());
 
             decider("{\"statut\": \"APPROVED\"}").andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Ce dossier est APPROVED"));
+                .andExpect(jsonPath("$.code").value("DOSSIER_KYC_DEJA_DECIDE"))
+                .andExpect(jsonPath("$.message").value("Ce dossier est validé : seul un dossier en attente peut être validé ou refusé"));
             decider("{\"statut\": \"APPROVED\"}").andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Aucune pièce d'identité soumise par cet utilisateur"));
         }

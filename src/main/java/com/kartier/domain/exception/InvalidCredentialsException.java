@@ -1,7 +1,8 @@
 package com.kartier.domain.exception;
 
-public class InvalidCredentialsException extends RuntimeException {
+/** Adresse e-mail ou mot de passe incorrect, sans dire lequel : 401, {@link CodeRefus#IDENTIFIANTS_INVALIDES}. */
+public class InvalidCredentialsException extends RefusMetierException {
     public InvalidCredentialsException() {
-        super("Email ou mot de passe incorrect");
+        super(CodeRefus.IDENTIFIANTS_INVALIDES, "Email ou mot de passe incorrect");
     }
 }

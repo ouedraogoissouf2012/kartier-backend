@@ -10,6 +10,7 @@ import com.kartier.domain.exception.AccesDemandeRefuseException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
+import com.kartier.domain.model.ParticipantDemande;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.infrastructure.security.JwtAdapter;
 import org.junit.jupiter.api.DisplayName;
@@ -91,15 +92,21 @@ class DemandeControllerTest {
 
     @Test
     @WithMockUser(username = UTILISATEUR)
-    @DisplayName("utilisateur étranger à la demande, ou transition interdite à son rôle : 403")
+    @DisplayName("demande inconnue ou d'autrui (même refus, #28), ou transition interdite à son rôle : 403 ACCES_REFUSE")
     void accesRefuseEn403() throws Exception {
         when(updateDemandeStatutUseCase.execute(any()))
-            .thenThrow(new AccesDemandeRefuseException("Vous ne participez pas à cette demande"));
+            .thenThrow(AccesDemandeRefuseException.demandeInaccessible())
+            .thenThrow(AccesDemandeRefuseException.transitionReservee(ParticipantDemande.CLIENT, StatutDemande.TERMINEE));
 
         changerStatut("TERMINEE")
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.status").value(403))
-            .andExpect(jsonPath("$.message").value("Vous ne participez pas à cette demande"));
+            .andExpect(jsonPath("$.code").value("ACCES_REFUSE"))
+            .andExpect(jsonPath("$.message").value("Demande inaccessible"));
+        changerStatut("TERMINEE")
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("ACCES_REFUSE"))
+            .andExpect(jsonPath("$.message").value("Le client de la demande ne peut pas la terminer"));
     }
 
     @Test
@@ -111,7 +118,9 @@ class DemandeControllerTest {
 
         changerStatut("OUVERTE")
             .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.status").value(409));
+            .andExpect(jsonPath("$.status").value(409))
+            .andExpect(jsonPath("$.code").value("TRANSITION_STATUT_INVALIDE"))
+            .andExpect(jsonPath("$.message").value("Cette demande est terminée : son statut ne peut plus changer"));
     }
 
     @Test
@@ -126,12 +135,11 @@ class DemandeControllerTest {
     @WithMockUser(username = UTILISATEUR, roles = "ADMIN")
     @DisplayName("changement de statut : aucun filtre de rôle, la participation à la demande décide (domaine, #21)")
     void statutSansFiltreDeRole() throws Exception {
-        when(updateDemandeStatutUseCase.execute(any()))
-            .thenThrow(new AccesDemandeRefuseException("Vous ne participez pas à cette demande"));
+        when(updateDemandeStatutUseCase.execute(any())).thenThrow(AccesDemandeRefuseException.demandeInaccessible());
 
         changerStatut("ANNULEE")
             .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.message").value("Vous ne participez pas à cette demande"));
+            .andExpect(jsonPath("$.message").value("Demande inaccessible"));
 
         verify(updateDemandeStatutUseCase).execute(new Command(DEMANDE, UUID.fromString(UTILISATEUR), StatutDemande.ANNULEE));
     }

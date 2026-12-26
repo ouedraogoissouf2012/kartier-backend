@@ -65,11 +65,11 @@ public final class DossierKyc {
         if (statut.permetSoumission()) {
             return;
         }
-        throw new ConflitKycException(switch (statut) {
-            case PENDING -> "Votre pièce d'identité est en cours d'examen : attendez la décision avant d'en soumettre une autre";
-            case APPROVED -> "Votre identité est déjà vérifiée : aucune nouvelle pièce n'est nécessaire";
-            case NOT_SUBMITTED, REJECTED -> throw new IllegalStateException("statut qui permet la soumission : " + statut);
-        });
+        throw switch (statut) {
+            case PENDING -> ConflitKycException.examenEnCours();
+            case APPROVED -> ConflitKycException.identiteDejaVerifiee();
+            case NOT_SUBMITTED, REJECTED -> new IllegalStateException("statut qui permet la soumission : " + statut);
+        };
     }
 
     /**
@@ -107,8 +107,7 @@ public final class DossierKyc {
         }
         Objects.requireNonNull(adminId, "adminId");
         if (statut != StatutKyc.PENDING) {
-            throw new ConflitKycException("Ce dossier est " + statut
-                + " : seul un dossier en attente (PENDING) peut être validé ou refusé");
+            throw ConflitKycException.dejaDecide(statut);
         }
         String motifNet = motif == null ? "" : motif.strip();
         if (decision == StatutKyc.APPROVED && !motifNet.isEmpty()) {

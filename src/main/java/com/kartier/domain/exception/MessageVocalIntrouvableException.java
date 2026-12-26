@@ -6,6 +6,6 @@ package com.kartier.domain.exception;
  */
 public class MessageVocalIntrouvableException extends RessourceIntrouvableException {
     public MessageVocalIntrouvableException() {
-        super("Ce message n'est pas un message vocal");
+        super(CodeRefus.MESSAGE_VOCAL_INTROUVABLE, "Ce message n'est pas un message vocal");
     }
 }

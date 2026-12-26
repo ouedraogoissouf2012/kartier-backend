@@ -190,7 +190,7 @@ class DeciderKycServiceTest {
     @DisplayName("modification concurrente (autre administrateur) : l'erreur remonte, aucune notification ni journal")
     void modificationConcurrente() {
         dossiers.existe(enAttente());
-        dossiers.echouerAuProchainEnregistrement(new ConflitKycException("le dossier vient d'être modifié"));
+        dossiers.echouerAuProchainEnregistrement(ConflitKycException.dossierModifie());
 
         assertThatThrownBy(() -> service.execute(new Command(ADMIN, PRESTATAIRE, StatutKyc.APPROVED, null)))
             .isInstanceOf(ConflitKycException.class);

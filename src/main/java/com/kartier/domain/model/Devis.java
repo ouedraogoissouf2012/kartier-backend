@@ -110,8 +110,7 @@ public final class Devis {
         exigerDemandeOuverteAuxDevis(demande);
         LocalDateTime horodatage = horodatage(maintenant);
         if (estExpire(horodatage)) {
-            throw new ConflitDevisException("Ce devis a expiré le " + FORMAT_ECHEANCE.format(expireLe)
-                + " : demandez-en un nouveau au prestataire");
+            throw ConflitDevisException.expire(FORMAT_ECHEANCE.format(expireLe));
         }
         return clore(StatutDevis.ACCEPTE, horodatage);
     }
@@ -136,8 +135,7 @@ public final class Devis {
      */
     public Devis remplacer(LocalDateTime maintenant) {
         if (statut == StatutDevis.ACCEPTE) {
-            throw new ConflitDevisException(
-                "Un devis a déjà été accepté pour cette demande : il n'est plus modifiable");
+            throw ConflitDevisException.dejaAccepte();
         }
         exigerEnAttente("remplacé");
         return clore(StatutDevis.REMPLACE, horodatage(maintenant));
@@ -166,8 +164,7 @@ public final class Devis {
 
     private void exigerEnAttente(String participePasse) {
         if (statut != StatutDevis.PROPOSE) {
-            throw new ConflitDevisException(
-                "Ce devis est " + statut + " : il ne peut plus être " + participePasse);
+            throw ConflitDevisException.clos(statut, participePasse);
         }
     }
 
@@ -185,7 +182,7 @@ public final class Devis {
             case TERMINEE, ANNULEE -> false;
         };
         if (!ouverte) {
-            throw new ConflitDevisException("La demande est " + demande.getStatut() + " : elle n'accepte plus de devis");
+            throw ConflitDevisException.demandeClose(demande.getStatut());
         }
     }
 

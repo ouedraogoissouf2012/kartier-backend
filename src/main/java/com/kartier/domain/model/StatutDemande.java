@@ -12,6 +12,16 @@ public enum StatutDemande {
     TERMINEE,
     ANNULEE;
 
+    /** Libellé présentable dans un message à l'utilisateur (#28) : « une demande ouverte », « cette demande est annulée ». */
+    public String libelle() {
+        return switch (this) {
+            case OUVERTE -> "ouverte";
+            case EN_COURS -> "en cours";
+            case TERMINEE -> "terminée";
+            case ANNULEE -> "annulée";
+        };
+    }
+
     /** Statuts atteignables depuis celui-ci, quel que soit l'acteur. */
     public Set<StatutDemande> suivantsPossibles() {
         return switch (this) {
