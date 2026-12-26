@@ -81,7 +81,7 @@ class DemandePersistenceAdapterTest {
     }
 
     @Test
-    @DisplayName("sélection commune : la demande seule dans FROM, les noms par sous-requêtes ; aucune jointure n'étend le verrou aux comptes")
+    @DisplayName("sélection commune : la demande seule dans FROM, les noms par sous-requêtes ; aucune jointure, qui ferait verrouiller après la lecture")
     void nomsParSousRequetes() {
         String jpql = DemandeJpaRepository.AVEC_NOMS.replaceAll("\\s+", " ").strip();
 

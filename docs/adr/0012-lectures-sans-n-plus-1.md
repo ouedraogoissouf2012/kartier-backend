@@ -31,9 +31,14 @@
    FROM DemandeEntity d
    ```
    Des sous-requêtes plutôt que des jointures, pour deux raisons :
-   - la clause `FROM` reste la seule table lue : le **verrou** du chargement verrouillé (`SELECT … FOR UPDATE`, #7, #5) ne
-     porte que sur la ligne de la demande, jamais sur celles des comptes dont on lit le nom (mesuré :
-     `DemandePersistenceAdapterIT.verrouSurLaSeuleDemande`, sondes `FOR UPDATE NOWAIT` depuis une autre connexion) ;
+   - la clause `FROM` reste la seule table lue : le chargement verrouillé (#7, #5) reste **une** instruction,
+     `select …, (select ue1_0.nom …), (select ue2_0.nom …) from demandes de1_0 where de1_0.id=? for no key update` (même mode
+     de verrou que sur `main`), qui ne verrouille que la ligne de la demande, jamais celles des comptes dont on lit le nom
+     (mesuré : `DemandePersistenceAdapterIT.verrouSurLaSeuleDemande`, sondes `FOR UPDATE NOWAIT` depuis une autre connexion).
+     Avec des jointures, Hibernate 6.4 bascule en **verrouillage différé** (*follow-on locking*) : il lit la demande et les
+     comptes sans verrou, puis émet `select id from demandes where id=? for update`. Deux instructions, et surtout un état lu
+     **avant** le verrou, ce qui défait « verrouiller, puis lire » (mesuré : mutant M11 de la PR, tué par
+     `DemandePersistenceAdapterIT`) ;
    - les gardes de structure existantes restent vraies sans exception : la lecture des évaluations du profil garde sa clause
      `FROM EvaluationEntity e WHERE e.evalueId = :evalueId AND e.revealedAt <= :instant` (`EvaluationJpaRepositoryRequetesTest`,
      filtre de révélation #7).
@@ -53,7 +58,7 @@
 
 4. **Ni association JPA ni `@EntityGraph`.** Ajouter `@ManyToOne` aux entités changerait leur modèle (et ce que `save`
    fusionne) pour lire un nom ; un `JOIN FETCH` chargerait la ligne entière du compte (empreinte du mot de passe comprise)
-   et étendrait le verrou. Les lectures par lot déjà en place (recherche classée #13 : une requête par source pour tous les
+   et, sous verrou, provoquerait le même verrouillage différé que les jointures. Les lectures par lot déjà en place (recherche classée #13 : une requête par source pour tous les
    prestataires) restent la forme à suivre quand il faut plus qu'un nom.
 
 5. **Le nombre d'instructions est fixé par les tests**, à deux niveaux :

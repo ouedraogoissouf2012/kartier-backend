@@ -22,9 +22,11 @@ public interface DemandeJpaRepository extends JpaRepository<DemandeEntity, UUID>
      * instruction SQL, par deux sous-requêtes scalaires sur la clé primaire de {@code users}. Avant #31, l'adapter lisait
      * chaque participant à part : deux lectures de plus par demande chargée, N+1 sur les listes.
      *
-     * <p>Des sous-requêtes et non des jointures : la clause {@code FROM} ne contient que {@code demandes}, si bien que le
-     * verrou de {@link #findVerrouilleeAvecNomsById} ne porte que sur la ligne de la demande, jamais sur celles des comptes
-     * dont les noms sont lus (mesuré : {@code DemandePersistenceAdapterIT}). Un compte absent donnerait un nom
+     * <p>Des sous-requêtes et non des jointures : la clause {@code FROM} ne contient que {@code demandes}, si bien que
+     * {@link #findVerrouilleeAvecNomsById} reste une seule instruction ({@code … for no key update}) qui ne verrouille que la
+     * ligne de la demande, jamais celles des comptes dont les noms sont lus. Avec des jointures, Hibernate verrouille après
+     * coup (« follow-on locking ») : lecture sans verrou, puis {@code select id from demandes … for update} ; l'état lu
+     * précéderait le verrou (mesuré : {@code DemandePersistenceAdapterIT}, ADR 0012). Un compte absent donnerait un nom
      * {@code null} ; les clés étrangères de {@code demandes} l'interdisent.
      */
     String AVEC_NOMS = """
