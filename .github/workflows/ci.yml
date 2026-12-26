@@ -22,8 +22,41 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
+      # Tests unitaires (surefire), tests d'intégration sur PostgreSQL réel (failsafe, Testcontainers) et seuil de
+      # couverture JaCoCo sur les deux suites fusionnées (profil « couverture », ADR 0010).
       - name: Build and run tests
-        run: mvn clean verify --no-transfer-progress
+        id: build
+        run: mvn clean verify -Pcouverture --no-transfer-progress
+
+      - name: Coverage summary
+        if: always()
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          rapport=target/site/jacoco/jacoco.csv
+          if [ ! -f "$rapport" ]; then
+            if [ "$BUILD_OUTCOME" = "success" ]; then
+              echo "::error::Build réussi sans rapport de couverture ($rapport) : le seuil n'a pas été vérifié"
+              exit 1
+            fi
+            echo "Pas de rapport de couverture : le build a échoué avant de le produire."
+            exit 0
+          fi
+          awk -F, '
+            NR > 1 { im += $4; ic += $5; bm += $6; bc += $7; lm += $8; lc += $9 }
+            function ligne(nom, couverts, manques) {
+              if (couverts + manques == 0) { printf "| %s | 0 / 0 | - |\n", nom; return }
+              printf "| %s | %d / %d | %.2f %% |\n", nom, couverts, couverts + manques, 100 * couverts / (couverts + manques)
+            }
+            END {
+              print "### Couverture des tests (unitaires + intégration)"
+              print ""
+              print "| Compteur | Couverts / total | Taux |"
+              print "|---|---|---|"
+              ligne("Lignes", lc, lm)
+              ligne("Branches", bc, bm)
+              ligne("Instructions", ic, im)
+            }' "$rapport" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results
         if: failure()
@@ -33,3 +66,4 @@ jobs:
           path: |
             target/surefire-reports/
             target/failsafe-reports/
+            target/site/jacoco/
