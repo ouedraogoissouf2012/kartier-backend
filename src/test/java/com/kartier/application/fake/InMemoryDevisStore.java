@@ -1,13 +1,15 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.fake.PagesEnMemoire.Sens;
 import com.kartier.application.port.out.LoadDevisPort;
 import com.kartier.application.port.out.SaveDevisPort;
 import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.model.Devis;
 import com.kartier.domain.model.StatutDevis;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -92,11 +94,9 @@ public class InMemoryDevisStore implements LoadDevisPort, SaveDevisPort {
     }
 
     @Override
-    public List<Devis> findByDemandeId(UUID demandeId) {
-        return devis.values().stream()
-            .filter(d -> demandeId.equals(d.getDemandeId()))
-            .sorted(Comparator.comparing(Devis::getProposeLe).reversed())
-            .toList();
+    public Tranche<Devis> findByDemandeId(UUID demandeId, Pagination pagination) {
+        List<Devis> siens = devis.values().stream().filter(d -> demandeId.equals(d.getDemandeId())).toList();
+        return PagesEnMemoire.page(siens, Devis::getProposeLe, Devis::getId, Sens.DECROISSANT, pagination);
     }
 
     /** Ajoute un devis existant sans passer par {@link #ajouter} (arrange des tests). */

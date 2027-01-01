@@ -3,11 +3,9 @@ package com.kartier.application.service;
 import com.kartier.application.port.in.GetNotificationsRecuesUseCase;
 import com.kartier.application.port.out.LoadNotificationsRecuesPort;
 import com.kartier.domain.model.NotificationRecue;
+import com.kartier.domain.model.pagination.Tranche;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
-import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -20,7 +18,7 @@ public class GetNotificationsRecuesService implements GetNotificationsRecuesUseC
     }
 
     @Override
-    public List<NotificationRecue> execute(UUID destinataireId) {
-        return loadNotificationsRecuesPort.findByDestinataire(destinataireId);
+    public Tranche<NotificationRecue> execute(Query query) {
+        return loadNotificationsRecuesPort.findByDestinataire(query.destinataireId(), query.pagination());
     }
 }

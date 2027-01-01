@@ -45,16 +45,21 @@ public class CreateDemandeService implements CreateDemandeUseCase {
         if (!client.isActif()) {
             throw AccesDemandeRefuseException.compteDesactive();
         }
+        String prestataireNom = null;
         if (command.prestataireId() != null) {
-            loadUserPort.findById(command.prestataireId())
+            prestataireNom = loadUserPort.findById(command.prestataireId())
                 .filter(User::isPrestataire)
                 .filter(User::isActif)
-                .orElseThrow(AccesDemandeRefuseException::prestataireInaccessible);
+                .orElseThrow(AccesDemandeRefuseException::prestataireInaccessible)
+                .getNom();
         }
 
+        // Les noms des comptes que l'on vient de relire : l'enregistrement ne relit aucun compte (#31).
         Demande demande = Demande.builder()
             .clientId(client.getId())
+            .clientNom(client.getNom())
             .prestataireId(command.prestataireId())
+            .prestataireNom(prestataireNom)
             .categorie(command.categorie())
             .titre(command.titre())
             .description(command.description())

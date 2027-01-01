@@ -13,7 +13,7 @@ import com.kartier.domain.model.Evaluation;
 import com.kartier.domain.model.ParticipantDemande;
 import com.kartier.domain.model.StatutRevue;
 import com.kartier.domain.model.VueRevue;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -66,7 +66,7 @@ class RevueDemandeControllerTest {
     private GetRevueDemandeUseCase getRevueDemandeUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @WithMockUser(username = UTILISATEUR)

@@ -1,5 +1,6 @@
 package com.kartier.domain.model;
 
+import com.kartier.domain.exception.SessionRevoqueeException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,6 +19,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class UserTest {
 
@@ -132,23 +134,50 @@ class UserTest {
                 "quartierId"),
             modification("modifierProfil, aucun champ", u -> u.modifierProfil(null, null, null, null), u -> u),
             modification("basculerActivation",
-                User::basculerActivation, u -> u.toBuilder().actif(!u.isActif()).build(), "actif"),
+                User::basculerActivation,
+                u -> u.toBuilder().actif(!u.isActif()).versionJetons(u.getVersionJetons() + 1).build(), "actif",
+                "versionJetons"),
             modification("basculerVerification",
                 User::basculerVerification, u -> u.toBuilder().verifie(!u.isVerifie()).build(), "verifie"),
             modification("reactiver",
                 u -> u.reactiver("$2a$10$nouvelle-empreinte"),
-                u -> u.toBuilder().password("$2a$10$nouvelle-empreinte").actif(true).build(), "password", "actif"));
+                u -> u.toBuilder().password("$2a$10$nouvelle-empreinte").actif(true).versionJetons(u.getVersionJetons() + 1)
+                    .build(), "password", "actif", "versionJetons"));
         return modifications.stream().flatMap(m -> Stream.of(
             avecEtat(m, true, true), avecEtat(m, true, false), avecEtat(m, false, true), avecEtat(m, false, false)));
     }
 
     @Test
-    @DisplayName("deux bascules de l'activation, ou de la vérification, rendent l'utilisateur d'origine")
+    @DisplayName("deux bascules de la vérification rendent l'utilisateur d'origine ; de l'activation aussi, sauf la version des "
+        + "jetons, avancée de deux : une réactivation ne fait pas revivre les jetons d'avant (#29)")
     void deuxBasculesRendentLOriginal() {
         User original = utilisateurDontChaqueChampEstRenseigne();
 
-        assertThat(original.basculerActivation().basculerActivation()).usingRecursiveComparison().isEqualTo(original);
+        User reactive = original.basculerActivation().basculerActivation();
+        assertThat(reactive).usingRecursiveComparison().ignoringFields("versionJetons").isEqualTo(original);
+        assertThat(reactive.getVersionJetons()).isEqualTo(original.getVersionJetons() + 2);
         assertThat(original.basculerVerification().basculerVerification()).usingRecursiveComparison().isEqualTo(original);
+    }
+
+    @Test
+    @DisplayName("état du compte (#29) : activation, rôle et version des jetons de l'utilisateur")
+    void etatCompte() {
+        User yao = utilisateurDontChaqueChampEstRenseigne();
+
+        assertThat(yao.etatCompte()).isEqualTo(new EtatCompte(true, UserRole.PRESTATAIRE, 3));
+        assertThat(yao.basculerActivation().etatCompte()).isEqualTo(new EtatCompte(false, UserRole.PRESTATAIRE, 4));
+    }
+
+    @Test
+    @DisplayName("un jeton émis avant une désactivation est refusé après la réactivation (#29)")
+    void reactivationNeFaitPasRevivreLesJetons() {
+        User yao = utilisateurDontChaqueChampEstRenseigne();
+        int versionDuJeton = yao.getVersionJetons();
+
+        User reactive = yao.basculerActivation().basculerActivation();
+
+        assertThatThrownBy(() -> reactive.etatCompte().admettre(UserRole.PRESTATAIRE, versionDuJeton))
+            .isInstanceOf(SessionRevoqueeException.class);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -166,6 +195,7 @@ class UserTest {
             .actif(true)
             .build());
         assertThat(inscrit.isVerifie()).isFalse();
+        assertThat(inscrit.getVersionJetons()).as("version des jetons d'un compte neuf").isZero();
     }
 
     @Test
@@ -181,6 +211,7 @@ class UserTest {
             .actif(true)
             .build());
         assertThat(admin.isVerifie()).isFalse();
+        assertThat(admin.getVersionJetons()).as("version des jetons d'un compte neuf").isZero();
     }
 
     private static Arguments modification(String nom, UnaryOperator<User> appliquer, UnaryOperator<User> oracle,
@@ -210,6 +241,7 @@ class UserTest {
             .quartierId(UUID.fromString("22222222-2222-2222-2222-222222222222"))
             .actif(true)
             .verifie(true)
+            .versionJetons(3)
             .createdAt(LocalDateTime.of(2026, 1, 15, 9, 30))
             .updatedAt(LocalDateTime.of(2026, 6, 1, 18, 0))
             .build();

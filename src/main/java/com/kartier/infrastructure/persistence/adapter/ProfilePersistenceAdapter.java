@@ -6,7 +6,6 @@ import com.kartier.application.port.out.VerifierQuartierPort;
 import com.kartier.domain.model.Evaluation;
 import com.kartier.domain.model.ServiceOffert;
 import com.kartier.domain.model.User;
-import com.kartier.infrastructure.persistence.entity.EvaluationEntity;
 import com.kartier.infrastructure.persistence.entity.ServiceOffertEntity;
 import com.kartier.infrastructure.persistence.mapper.EvaluationPersistenceMapper;
 import com.kartier.infrastructure.persistence.mapper.UserPersistenceMapper;
@@ -21,6 +20,9 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class ProfilePersistenceAdapter implements ProfilePort, UpdateUserPort, VerifierQuartierPort {
+
+    /** Nom affiché d'un évaluateur introuvable. */
+    static final String NOM_INCONNU = "Inconnu";
 
     private final ServiceOffertJpaRepository serviceRepo;
     private final EvaluationJpaRepository evaluationRepo;
@@ -40,7 +42,7 @@ public class ProfilePersistenceAdapter implements ProfilePort, UpdateUserPort, V
     @Override
     public List<Evaluation> findEvaluationsReveleesByEvalue(UUID evalueId, LocalDateTime instant) {
         return evaluationRepo.findReveleesRecues(evalueId, instant).stream()
-            .map(this::toEvalDomain)
+            .map(ProfilePersistenceAdapter::toEvalDomain)
             .toList();
     }
 
@@ -91,9 +93,9 @@ public class ProfilePersistenceAdapter implements ProfilePort, UpdateUserPort, V
             .build();
     }
 
-    private Evaluation toEvalDomain(EvaluationEntity e) {
-        String evaluateurNom = userRepo.findById(e.getEvaluateurId())
-            .map(u -> u.getNom()).orElse("Inconnu");
-        return EvaluationPersistenceMapper.versDomaine(e, evaluateurNom);
+    /** Le nom de l'évaluateur est lu par la même instruction que l'évaluation (#31) ; « Inconnu » s'il est introuvable. */
+    private static Evaluation toEvalDomain(EvaluationAvecEvaluateur lue) {
+        String evaluateurNom = lue.evaluateurNom() != null ? lue.evaluateurNom() : NOM_INCONNU;
+        return EvaluationPersistenceMapper.versDomaine(lue.evaluation(), evaluateurNom);
     }
 }

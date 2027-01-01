@@ -188,7 +188,8 @@ class RechercheClasseeParcoursIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("nombre de requêtes SQL constant : 5 pour 3 résultats comme pour 30, quel que soit l'historique de chacun")
+    @DisplayName("nombre de requêtes SQL constant : 5 pour 3 résultats comme pour 30, quel que soit l'historique de chacun, plus "
+        + "la vérification de session (#29)")
     void nombreDeRequetesConstant() throws Exception {
         for (int i = 0; i < 3; i++) {
             UUID prestataire = prestataire(0.5 * i, true);
@@ -207,14 +208,14 @@ class RechercheClasseeParcoursIT extends AvecPostgresReel {
         }
         long pourTrente = requetesDUneRecherche(30);
 
-        assertThat(pourTrois).isEqualTo(5);
-        assertThat(pourTrente).isEqualTo(5);
+        assertThat(pourTrois).as("vérification de session (#29) + 5 requêtes de recherche").isEqualTo(6);
+        assertThat(pourTrente).as("vérification de session (#29) + 5 requêtes de recherche").isEqualTo(6);
     }
 
     @Test
-    @DisplayName("aucun candidat : une seule requête")
+    @DisplayName("aucun candidat : une seule requête de recherche, plus la vérification de session (#29)")
     void aucunCandidat() throws Exception {
-        assertThat(requetesDUneRecherche(0)).isEqualTo(1);
+        assertThat(requetesDUneRecherche(0)).as("vérification de session (#29) + recherche").isEqualTo(2);
     }
 
     @Test

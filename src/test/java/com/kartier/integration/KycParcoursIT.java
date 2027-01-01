@@ -1,5 +1,6 @@
 package com.kartier.integration;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kartier.application.fake.PiecesIdentite;
 import com.kartier.application.port.in.SoumettreKycUseCase;
 import com.kartier.application.port.out.GenerateTokenPort;
@@ -7,6 +8,7 @@ import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
 import com.kartier.domain.model.kyc.DocumentKyc;
 import com.kartier.support.AvecPostgresReel;
+import com.kartier.support.PagesHttp;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -87,6 +89,9 @@ class KycParcoursIT extends AvecPostgresReel {
     private SoumettreKycUseCase soumettreKycUseCase;
 
     @Autowired
+    private ObjectMapper json;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     private Acteur prestataire;
@@ -143,9 +148,10 @@ class KycParcoursIT extends AvecPostgresReel {
         decider(admin, prestataire, "{\"statut\": \"REJECTED\"}").andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value("Le motif est obligatoire pour refuser une pièce d'identité"));
 
-        mvc.perform(get("/api/v1/admin/kyc").header(HttpHeaders.AUTHORIZATION, "Bearer " + admin.jeton()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$[?(@.prestataireId == '" + prestataire.id() + "')].statut").value("PENDING"));
+        // La file est partagée avec les autres tests et paginée (#32) : lue en entier, page après page.
+        assertThat(PagesHttp.toutes(mvc, json, "/api/v1/admin/kyc", admin.jeton()).stream()
+            .filter(dossier -> dossier.get("prestataireId").asText().equals(prestataire.id().toString()))
+            .map(dossier -> dossier.get("statut").asText())).containsExactly("PENDING");
         document(admin, prestataire).andExpect(status().isOk())
             .andExpect(content().contentType("image/png"))
             .andExpect(content().bytes(png));

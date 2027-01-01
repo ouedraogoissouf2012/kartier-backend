@@ -3,15 +3,16 @@ package com.kartier.web.config;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.kartier.domain.exception.AccesRefuseException;
+import com.kartier.domain.exception.AuthentificationRefuseeException;
 import com.kartier.domain.exception.CodeRefus;
 import com.kartier.domain.exception.ConflitException;
 import com.kartier.domain.exception.DocumentKycTropVolumineuxException;
-import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.exception.MessageVocalTropVolumineuxException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
 import com.kartier.domain.exception.RefusMetierException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
 import com.kartier.domain.exception.SaisieInvalideException;
+import com.kartier.domain.exception.SessionRevoqueeException;
 import com.kartier.web.controller.KycController;
 import com.kartier.web.dto.response.AudioResponse;
 import com.kartier.web.dto.response.CodeErreurHttp;
@@ -49,7 +50,7 @@ import java.util.stream.Collectors;
  * Traduction centrale des erreurs en réponses HTTP (#28). Trois règles :
  * <ol>
  *   <li><b>Un refus prévisible n'est jamais un 500.</b> Les refus du domaine ({@link RefusMetierException}) sont traduits
- *       par famille, une seule fois : saisie invalide 400, identifiants 401, accès refusé 403, ressource introuvable 404,
+ *       par famille, une seule fois : saisie invalide 400, authentification 401, accès refusé 403, ressource introuvable 404,
  *       conflit 409 (plus 413 et 429, cas particuliers). Les refus de Spring MVC et de Spring Security (route ou méthode
  *       inconnue, corps illisible, paramètre invalide…) gardent leur statut 4xx.</li>
  *   <li><b>Toute autre erreur est une erreur interne journalisée.</b> Niveau ERROR, avec la trace complète et
@@ -68,6 +69,9 @@ public class GlobalExceptionHandler {
 
     private static final UrlPathHelper CHEMINS = new UrlPathHelper();
 
+    /** Défi d'un 401 sur un jeton refusé (RFC 6750 §3.1). */
+    static final String DEFI_JETON_REVOQUE = "Bearer error=\"invalid_token\"";
+
     /** Seul envoi de pièce d'identité : la limite du conteneur y est celle du domaine (5 Mo). */
     private static final String SOUMISSION_KYC = KycController.CHEMIN + KycController.SOUMISSION;
 
@@ -79,10 +83,22 @@ public class GlobalExceptionHandler {
         return refus(HttpStatus.BAD_REQUEST, ex, requete);
     }
 
-    /** Adresse e-mail ou mot de passe incorrect, sans dire lequel. */
-    @ExceptionHandler(InvalidCredentialsException.class)
-    public ResponseEntity<ErrorResponse> identifiantsInvalides(InvalidCredentialsException ex, HttpServletRequest requete) {
+    /** Authentification refusée : identifiants incorrects à la connexion, sans dire lequel ; jeton révoqué (#29). */
+    @ExceptionHandler(AuthentificationRefuseeException.class)
+    public ResponseEntity<ErrorResponse> authentificationRefusee(AuthentificationRefuseeException ex,
+                                                                 HttpServletRequest requete) {
         return refus(HttpStatus.UNAUTHORIZED, ex, requete);
+    }
+
+    /**
+     * Jeton authentique qui ne décrit plus le compte (#29) : 401 avec le défi {@code WWW-Authenticate} du schéma Bearer
+     * (RFC 6750 §3.1, {@code invalid_token}) ; le client se reconnecte.
+     */
+    @ExceptionHandler(SessionRevoqueeException.class)
+    public ResponseEntity<ErrorResponse> sessionRevoquee(SessionRevoqueeException ex, HttpServletRequest requete) {
+        HttpHeaders entetes = new HttpHeaders();
+        entetes.set(HttpHeaders.WWW_AUTHENTICATE, DEFI_JETON_REVOQUE);
+        return reponse(HttpStatus.UNAUTHORIZED, ex.getCode().name(), ex.getMessage(), requete, entetes);
     }
 
     /** Tout refus d'accès du domaine (demande #21, conversation #22, rôle relu en base #24…). */

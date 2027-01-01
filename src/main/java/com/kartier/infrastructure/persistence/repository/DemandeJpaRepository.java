@@ -4,6 +4,7 @@ import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.model.StatutDevis;
 import com.kartier.infrastructure.persistence.entity.DemandeEntity;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -18,26 +19,66 @@ import java.util.UUID;
 public interface DemandeJpaRepository extends JpaRepository<DemandeEntity, UUID> {
 
     /**
-     * La demande, verrouillée en écriture jusqu'à la fin de la transaction ({@code SELECT … FOR UPDATE}) : les
-     * soumissions concurrentes d'évaluations sur une même demande s'exécutent l'une après l'autre (#7).
+     * Sélection commune des lectures d'une demande (#31) : l'entité et les noms de ses deux participants, dans la même
+     * instruction SQL, par deux sous-requêtes scalaires sur la clé primaire de {@code users}. Avant #31, l'adapter lisait
+     * chaque participant à part : deux lectures de plus par demande chargée, N+1 sur les listes.
+     *
+     * <p>Des sous-requêtes et non des jointures : la clause {@code FROM} ne contient que {@code demandes}, si bien que
+     * {@link #findVerrouilleeAvecNomsById} reste une seule instruction ({@code … for no key update}) qui ne verrouille que la
+     * ligne de la demande, jamais celles des comptes dont les noms sont lus. Avec des jointures, Hibernate verrouille après
+     * coup (« follow-on locking ») : lecture sans verrou, puis {@code select id from demandes … for update} ; l'état lu
+     * précéderait le verrou (mesuré : {@code DemandePersistenceAdapterIT}, ADR 0012). Un compte absent donnerait un nom
+     * {@code null} ; les clés étrangères de {@code demandes} l'interdisent.
+     */
+    String AVEC_NOMS = """
+        SELECT new com.kartier.infrastructure.persistence.repository.DemandeAvecNoms(d,
+            (SELECT c.nom FROM UserEntity c WHERE c.id = d.clientId),
+            (SELECT p.nom FROM UserEntity p WHERE p.id = d.prestataireId))
+        FROM DemandeEntity d
+        """;
+
+    /** La demande et ses noms ({@link #AVEC_NOMS}), sans verrou. */
+    @Query(AVEC_NOMS + "WHERE d.id = :id")
+    Optional<DemandeAvecNoms> findAvecNomsById(@Param("id") UUID id);
+
+    /**
+     * La demande et ses noms ({@link #AVEC_NOMS}), verrouillée en écriture jusqu'à la fin de la transaction
+     * ({@code SELECT … FOR UPDATE}) : les soumissions concurrentes d'évaluations sur une même demande s'exécutent l'une
+     * après l'autre (#7). Le verrou ne porte que sur la ligne de la demande.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT d FROM DemandeEntity d WHERE d.id = :id")
-    Optional<DemandeEntity> findVerrouilleeById(@Param("id") UUID id);
+    @Query(AVEC_NOMS + "WHERE d.id = :id")
+    Optional<DemandeAvecNoms> findVerrouilleeAvecNomsById(@Param("id") UUID id);
 
-    @Query("""
-        SELECT d FROM DemandeEntity d
+    /**
+     * Première page des demandes du client et de leurs noms ({@link #AVEC_NOMS}), la plus récente d'abord ; l'identifiant
+     * départage deux demandes de même date, pour un ordre total (#32, ADR 0013).
+     */
+    @Query(AVEC_NOMS + "WHERE d.clientId = :clientId ORDER BY d.createdAt DESC, d.id DESC")
+    List<DemandeAvecNoms> findAvecNomsByClientId(@Param("clientId") UUID clientId, Limit limite);
+
+    /** Page suivante de {@link #findAvecNomsByClientId} : les demandes strictement après la position (date, id). */
+    @Query(AVEC_NOMS + """
         WHERE d.clientId = :clientId
-        ORDER BY d.createdAt DESC
+          AND d.createdAt <= :date AND (d.createdAt < :date OR (d.createdAt = :date AND d.id < :id))
+        ORDER BY d.createdAt DESC, d.id DESC
         """)
-    List<DemandeEntity> findByClientId(@Param("clientId") UUID clientId);
+    List<DemandeAvecNoms> findAvecNomsByClientIdApres(@Param("clientId") UUID clientId, @Param("date") LocalDateTime date,
+                                                      @Param("id") UUID id, Limit limite);
 
-    @Query("""
-        SELECT d FROM DemandeEntity d
+    /** Première page des demandes adressées au prestataire et de leurs noms, comme {@link #findAvecNomsByClientId}. */
+    @Query(AVEC_NOMS + "WHERE d.prestataireId = :prestataireId ORDER BY d.createdAt DESC, d.id DESC")
+    List<DemandeAvecNoms> findAvecNomsByPrestataireId(@Param("prestataireId") UUID prestataireId, Limit limite);
+
+    /** Page suivante de {@link #findAvecNomsByPrestataireId} : les demandes strictement après la position (date, id). */
+    @Query(AVEC_NOMS + """
         WHERE d.prestataireId = :prestataireId
-        ORDER BY d.createdAt DESC
+          AND d.createdAt <= :date AND (d.createdAt < :date OR (d.createdAt = :date AND d.id < :id))
+        ORDER BY d.createdAt DESC, d.id DESC
         """)
-    List<DemandeEntity> findByPrestataireId(@Param("prestataireId") UUID prestataireId);
+    List<DemandeAvecNoms> findAvecNomsByPrestataireIdApres(@Param("prestataireId") UUID prestataireId,
+                                                           @Param("date") LocalDateTime date, @Param("id") UUID id,
+                                                           Limit limite);
 
     /**
      * Demandes adressées au prestataire et reçues dans [debut, fin] ({@code debut} {@code null} : sans borne basse), par

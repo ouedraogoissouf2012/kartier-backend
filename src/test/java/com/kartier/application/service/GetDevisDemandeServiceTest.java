@@ -9,6 +9,8 @@ import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Devis;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.model.StatutDevis;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,7 +57,26 @@ class GetDevisDemandeServiceTest {
 
         UUID lecteur = participant.equals("client") ? CLIENT : PRESTATAIRE;
 
-        assertThat(service.execute(new Query(DEMANDE, lecteur))).containsExactly(recent, ancien);
+        assertThat(service.execute(new Query(DEMANDE, lecteur, Pagination.premiere())).elements()).containsExactly(recent, ancien);
+    }
+
+    @Test
+    @DisplayName("la pagination demandée est appliquée : l'historique se lit par pages, le plus récent d'abord (#32)")
+    void pagination() {
+        demandes.existe(demande());
+        Devis premier = devis(DEMANDE, StatutDevis.REMPLACE, DEBUT);
+        Devis deuxieme = devis(DEMANDE, StatutDevis.REMPLACE, DEBUT.plusDays(1));
+        Devis actif = devis(DEMANDE, StatutDevis.PROPOSE, DEBUT.plusDays(2));
+        devis.existe(premier);
+        devis.existe(deuxieme);
+        devis.existe(actif);
+
+        Tranche<Devis> page1 = service.execute(new Query(DEMANDE, CLIENT, new Pagination(2, null)));
+        Tranche<Devis> page2 = service.execute(new Query(DEMANDE, CLIENT, new Pagination(2, page1.suivant())));
+
+        assertThat(page1.elements()).containsExactly(actif, deuxieme);
+        assertThat(page2.elements()).containsExactly(premier);
+        assertThat(page2.curseurSuivant()).isEmpty();
     }
 
     @Test
@@ -63,19 +84,19 @@ class GetDevisDemandeServiceTest {
     void sansDevis() {
         demandes.existe(demande());
 
-        assertThat(service.execute(new Query(DEMANDE, CLIENT))).isEmpty();
+        assertThat(service.execute(new Query(DEMANDE, CLIENT, Pagination.premiere())).elements()).isEmpty();
     }
 
     @Test
     @DisplayName("un tiers et une demande introuvable reçoivent le même refus (IDOR)")
     void tiersEtIntrouvable() {
-        assertThatThrownBy(() -> service.execute(new Query(DEMANDE, CLIENT)))
+        assertThatThrownBy(() -> service.execute(new Query(DEMANDE, CLIENT, Pagination.premiere())))
             .isInstanceOf(AccesDevisRefuseException.class)
             .hasMessage("Demande inaccessible");
 
         demandes.existe(demande());
         devis.existe(devis(DEMANDE, StatutDevis.PROPOSE, DEBUT));
-        assertThatThrownBy(() -> service.execute(new Query(DEMANDE, INTRUS)))
+        assertThatThrownBy(() -> service.execute(new Query(DEMANDE, INTRUS, Pagination.premiere())))
             .isInstanceOf(AccesDevisRefuseException.class)
             .hasMessage("Demande inaccessible");
     }

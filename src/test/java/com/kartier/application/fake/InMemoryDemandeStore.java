@@ -1,5 +1,6 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.fake.PagesEnMemoire.Sens;
 import com.kartier.application.port.out.LoadActiviteDemandesPort;
 import com.kartier.application.port.out.LoadBilanDemandesPort;
 import com.kartier.application.port.out.LoadDemandePort;
@@ -8,6 +9,8 @@ import com.kartier.application.port.out.SaveDemandePort;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.model.matching.ActiviteDemandes;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.domain.model.trustscore.BilanDemandes;
 
 import java.util.ArrayList;
@@ -60,19 +63,31 @@ public class InMemoryDemandeStore implements LoadDemandePort, LockDemandePort, S
         return findById(id);
     }
 
+    /** Comme la requête réelle : la plus récente d'abord (date de création, puis identifiant), par pages (#32). */
     @Override
-    public List<Demande> findByClientId(UUID clientId) {
-        return demandes.values().stream().filter(d -> clientId.equals(d.getClientId())).toList();
+    public Tranche<Demande> findByClientId(UUID clientId, Pagination pagination) {
+        return PagesEnMemoire.page(duClient(clientId), Demande::getCreatedAt, Demande::getId, Sens.DECROISSANT, pagination);
     }
 
     @Override
-    public List<Demande> findByPrestataireId(UUID prestataireId) {
+    public Tranche<Demande> findByPrestataireId(UUID prestataireId, Pagination pagination) {
+        return PagesEnMemoire.page(adresseesA(prestataireId), Demande::getCreatedAt, Demande::getId, Sens.DECROISSANT,
+            pagination);
+    }
+
+    /** Toutes les demandes passées par le client, dans l'ordre d'ajout (sources des autres substituts). */
+    public List<Demande> duClient(UUID clientId) {
+        return demandes.values().stream().filter(d -> clientId.equals(d.getClientId())).toList();
+    }
+
+    /** Toutes les demandes adressées au prestataire, dans l'ordre d'ajout (sources des autres substituts). */
+    public List<Demande> adresseesA(UUID prestataireId) {
         return demandes.values().stream().filter(d -> prestataireId.equals(d.getPrestataireId())).toList();
     }
 
     @Override
     public BilanDemandes loadPourPrestataire(UUID prestataireId) {
-        List<Demande> siennes = findByPrestataireId(prestataireId);
+        List<Demande> siennes = adresseesA(prestataireId);
         return new BilanDemandes(compter(siennes, StatutDemande.TERMINEE), compter(siennes, StatutDemande.ANNULEE));
     }
 
@@ -82,7 +97,7 @@ public class InMemoryDemandeStore implements LoadDemandePort, LockDemandePort, S
         Map<UUID, ActiviteDemandes> parPrestataire = new LinkedHashMap<>();
         for (UUID prestataire : prestataireIds) {
             parPrestataire.put(prestataire, new ActiviteDemandes(
-                loadPourPrestataire(prestataire), compter(findByPrestataireId(prestataire), StatutDemande.EN_COURS)));
+                loadPourPrestataire(prestataire), compter(adresseesA(prestataire), StatutDemande.EN_COURS)));
         }
         return parPrestataire;
     }

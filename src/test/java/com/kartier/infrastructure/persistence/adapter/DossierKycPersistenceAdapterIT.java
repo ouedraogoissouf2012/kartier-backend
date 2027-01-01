@@ -4,6 +4,9 @@ import com.kartier.domain.exception.ConflitKycException;
 import com.kartier.domain.model.kyc.DossierKyc;
 import com.kartier.domain.model.kyc.StatutKyc;
 import com.kartier.domain.model.kyc.TypeDocumentKyc;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.support.AvecPostgresReel;
 import com.kartier.support.TransactionsConcurrentes;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,7 +24,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -179,10 +185,55 @@ class DossierKycPersistenceAdapterIT extends AvecPostgresReel {
             DossierKyc.nonSoumis(decide).soumettre(UUID.randomUUID().toString(), TypeDocumentKyc.PNG, T0.minusDays(40))));
         dansUneTransaction(() -> adapter.enregistrer(aDecider, aDecider.decider(StatutKyc.APPROVED, admin, null, T0)));
 
-        assertThat(adapter.findByStatut(StatutKyc.PENDING)).extracting(DossierKyc::getPrestataireId)
+        assertThat(toute(StatutKyc.PENDING)).extracting(DossierKyc::getPrestataireId)
             .containsSubsequence(ancien, recent)
             .doesNotContain(decide);
-        assertThat(adapter.findByStatut(StatutKyc.APPROVED)).extracting(DossierKyc::getPrestataireId).contains(decide);
+        assertThat(toute(StatutKyc.APPROVED)).extracting(DossierKyc::getPrestataireId).contains(decide);
+    }
+
+    @Test
+    @DisplayName("file par pages (#32) : dates de soumission égales départagées par l'identifiant, dans l'ordre de PostgreSQL ; en "
+        + "suivant les curseurs, chaque dossier une fois ; les autres statuts jamais")
+    void fileParPages() {
+        LocalDateTime jour = LocalDateTime.of(1987, 3, 14, 10, 0, 0, 250_000_000);
+        List<UUID> miens = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            miens.add(insererSoumis(utilisateur("PRESTATAIRE"), "PENDING", jour));
+        }
+        miens.add(insererSoumis(utilisateur("PRESTATAIRE"), "PENDING", jour.plusHours(1)));
+        insererSoumis(utilisateur("PRESTATAIRE"), "REJECTED", jour.plusMinutes(30));
+        List<UUID> oracle = jdbc.queryForList("""
+            SELECT prestataire_id FROM kyc_dossiers WHERE statut = 'PENDING' AND soumis_le BETWEEN ? AND ?
+            ORDER BY soumis_le, prestataire_id""", UUID.class, Timestamp.valueOf(jour), Timestamp.valueOf(jour.plusHours(1)));
+        // La file est partagée avec les autres tests : la lecture part d'une position juste avant le 14 mars 1987.
+        Curseur avantMonJour = new Curseur(jour.toLocalDate().atStartOfDay(), new java.util.UUID(0, 0));
+
+        List<UUID> lus = new ArrayList<>();
+        Tranche<DossierKyc> page = adapter.findByStatut(StatutKyc.PENDING, new Pagination(2, avantMonJour));
+        lus.addAll(page.elements().stream().map(DossierKyc::getPrestataireId).toList());
+        Tranche<DossierKyc> suivante = adapter.findByStatut(StatutKyc.PENDING, new Pagination(2, page.suivant()));
+        lus.addAll(suivante.elements().stream().map(DossierKyc::getPrestataireId).toList());
+
+        assertThat(oracle).containsExactlyInAnyOrderElementsOf(miens);
+        assertThat(page.elements()).hasSize(2);
+        assertThat(page.suivant()).isEqualTo(new Curseur(jour, oracle.get(1)));
+        assertThat(lus).as("ordre (soumis_le, prestataire_id) croissant, ni doublon ni oubli").isEqualTo(oracle);
+    }
+
+    @Test
+    @DisplayName("première page de la file : les plus anciens soumis, dates égales en tête départagées par l'identifiant, "
+        + "exactement ceux de la requête équivalente de PostgreSQL")
+    void premierePage() {
+        for (int i = 0; i < 2; i++) {
+            insererSoumis(utilisateur("PRESTATAIRE"), "PENDING", LocalDateTime.of(1970, 1, 1, 0, 0, 0, 500_000_000));
+        }
+        List<UUID> oracle = jdbc.queryForList(
+            "SELECT prestataire_id FROM kyc_dossiers WHERE statut = 'PENDING' ORDER BY soumis_le, prestataire_id LIMIT 3",
+            UUID.class);
+
+        Tranche<DossierKyc> page = adapter.findByStatut(StatutKyc.PENDING, new Pagination(3, null));
+
+        assertThat(page.elements()).extracting(DossierKyc::getPrestataireId).isEqualTo(oracle);
     }
 
     @Test
@@ -267,6 +318,30 @@ class DossierKycPersistenceAdapterIT extends AvecPostgresReel {
         jdbc.update("INSERT INTO kyc_dossiers (prestataire_id, statut, cle_document, type_document, soumis_le, "
                 + "decide_le, decide_par, motif_refus) VALUES (?, ?, ?, 'PNG', ?, ?, ?, ?)",
             prestataireId, statut, cle, T0, decide ? T0.plusHours(1) : null, decidePar, motif);
+    }
+
+    /** Toute la file d'un statut, page après page (la base est partagée : elle peut dépasser une page). */
+    private List<DossierKyc> toute(StatutKyc statut) {
+        List<DossierKyc> tous = new ArrayList<>();
+        Pagination pagination = new Pagination(Pagination.TAILLE_MAX, null);
+        for (int garde = 0; garde < 1_000; garde++) {
+            Tranche<DossierKyc> page = adapter.findByStatut(statut, pagination);
+            tous.addAll(page.elements());
+            if (page.curseurSuivant().isEmpty()) {
+                return tous;
+            }
+            pagination = new Pagination(Pagination.TAILLE_MAX, page.suivant());
+        }
+        throw new AssertionError("plus de 1 000 pages : les curseurs ne progressent pas");
+    }
+
+    private UUID insererSoumis(UUID prestataireId, String statut, LocalDateTime soumisLe) {
+        boolean decide = !"PENDING".equals(statut);
+        jdbc.update("INSERT INTO kyc_dossiers (prestataire_id, statut, cle_document, type_document, soumis_le, decide_le, "
+                + "decide_par, motif_refus) VALUES (?, ?, ?, 'PNG', ?, ?, ?, ?)",
+            prestataireId, statut, UUID.randomUUID().toString(), Timestamp.valueOf(soumisLe),
+            decide ? Timestamp.valueOf(soumisLe.plusHours(1)) : null, decide ? admin : null, decide ? "Pièce illisible" : null);
+        return prestataireId;
     }
 
     private UUID utilisateur(String role) {

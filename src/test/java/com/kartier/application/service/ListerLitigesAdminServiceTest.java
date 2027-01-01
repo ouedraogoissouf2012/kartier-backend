@@ -10,6 +10,8 @@ import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.model.litige.Litige;
 import com.kartier.domain.model.litige.StatutLitige;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,10 +54,26 @@ class ListerLitigesAdminServiceTest {
     @Test
     @DisplayName("les litiges aux statuts demandés, le plus ancien ouvert d'abord")
     void file() {
-        assertThat(service.execute(new ListerLitigesAdminUseCase.Query(ADMIN, Set.of(StatutLitige.MEDIATION, StatutLitige.ARBITRATION))))
+        assertThat(service.execute(new ListerLitigesAdminUseCase.Query(ADMIN, Set.of(StatutLitige.MEDIATION, StatutLitige.ARBITRATION),
+            Pagination.premiere())).elements())
             .containsExactly(ancienEnArbitrage, recentEnMediation);
-        assertThat(service.execute(new ListerLitigesAdminUseCase.Query(ADMIN, Set.of(StatutLitige.MEDIATION))))
+        assertThat(service.execute(new ListerLitigesAdminUseCase.Query(ADMIN, Set.of(StatutLitige.MEDIATION), Pagination.premiere()))
+            .elements())
             .containsExactly(recentEnMediation);
+    }
+
+    @Test
+    @DisplayName("la pagination demandée est appliquée : la file se lit par pages, dans l'ordre (#32)")
+    void pagination() {
+        Set<StatutLitige> aTraiter = Set.of(StatutLitige.MEDIATION, StatutLitige.ARBITRATION);
+
+        Tranche<Litige> page1 = service.execute(new ListerLitigesAdminUseCase.Query(ADMIN, aTraiter, new Pagination(1, null)));
+        Tranche<Litige> page2 = service.execute(new ListerLitigesAdminUseCase.Query(ADMIN, aTraiter,
+            new Pagination(1, page1.suivant())));
+
+        assertThat(page1.elements()).containsExactly(ancienEnArbitrage);
+        assertThat(page2.elements()).containsExactly(recentEnMediation);
+        assertThat(page2.curseurSuivant()).isEmpty();
     }
 
     @Test
@@ -63,7 +81,8 @@ class ListerLitigesAdminServiceTest {
     void reserveAuxAdministrateurs() {
         users.existe(Utilisateurs.admin(ADMIN).toBuilder().actif(false).build());
         for (UUID compte : new UUID[] {CLIENT, ADMIN, UUID.randomUUID()}) {
-            assertThatThrownBy(() -> service.execute(new ListerLitigesAdminUseCase.Query(compte, Set.of(StatutLitige.OPEN))))
+            assertThatThrownBy(() -> service.execute(new ListerLitigesAdminUseCase.Query(compte, Set.of(StatutLitige.OPEN),
+                Pagination.premiere())))
                 .isInstanceOf(AccesLitigeRefuseException.class)
                 .hasMessage("Réservé aux administrateurs");
         }
@@ -72,8 +91,15 @@ class ListerLitigesAdminServiceTest {
     @Test
     @DisplayName("au moins un statut")
     void auMoinsUnStatut() {
-        assertThatThrownBy(() -> new ListerLitigesAdminUseCase.Query(ADMIN, Set.of()))
+        assertThatThrownBy(() -> new ListerLitigesAdminUseCase.Query(ADMIN, Set.of(), Pagination.premiere()))
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("pagination obligatoire")
+    void paginationObligatoire() {
+        assertThatThrownBy(() -> new ListerLitigesAdminUseCase.Query(ADMIN, Set.of(StatutLitige.OPEN), null))
+            .isInstanceOf(NullPointerException.class);
     }
 
     private static Demande demande() {

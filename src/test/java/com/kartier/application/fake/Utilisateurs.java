@@ -36,6 +36,7 @@ public final class Utilisateurs {
             .quartierId(UUID.fromString("55555555-5555-5555-5555-555555555555"))
             .actif(true)
             .verifie(true)
+            .versionJetons(2)
             .createdAt(LocalDateTime.of(2026, 1, 10, 9, 0))
             .updatedAt(LocalDateTime.of(2026, 6, 1, 9, 0))
             .build();

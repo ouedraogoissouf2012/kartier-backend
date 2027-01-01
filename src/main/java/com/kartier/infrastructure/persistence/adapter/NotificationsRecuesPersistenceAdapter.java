@@ -3,6 +3,9 @@ package com.kartier.infrastructure.persistence.adapter;
 import com.kartier.application.port.out.LoadNotificationsRecuesPort;
 import com.kartier.application.port.out.MarkNotificationsLuesPort;
 import com.kartier.domain.model.NotificationRecue;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.persistence.entity.NotificationEntity;
 import com.kartier.infrastructure.persistence.repository.NotificationJpaRepository;
 import lombok.RequiredArgsConstructor;
@@ -19,10 +22,12 @@ public class NotificationsRecuesPersistenceAdapter implements LoadNotificationsR
     private final NotificationJpaRepository repository;
 
     @Override
-    public List<NotificationRecue> findByDestinataire(UUID destinataireId) {
-        return repository.findByUserIdOrderByCreatedAtDesc(destinataireId).stream()
-            .map(NotificationsRecuesPersistenceAdapter::toDomain)
-            .toList();
+    public Tranche<NotificationRecue> findByDestinataire(UUID destinataireId, Pagination pagination) {
+        List<NotificationEntity> lues = pagination.curseur()
+            .map(apres -> repository.findRecuesApres(destinataireId, apres.date(), apres.id(), Tranches.limite(pagination)))
+            .orElseGet(() -> repository.findRecues(destinataireId, Tranches.limite(pagination)));
+        return Tranches.de(lues, pagination, lue -> new Curseur(lue.getCreatedAt(), lue.getId()),
+            NotificationsRecuesPersistenceAdapter::toDomain);
     }
 
     @Override

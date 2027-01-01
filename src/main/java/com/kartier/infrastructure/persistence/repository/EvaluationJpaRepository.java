@@ -26,12 +26,19 @@ public interface EvaluationJpaRepository extends JpaRepository<EvaluationEntity,
     /** Toutes les évaluations d'une demande, révélées ou non : la revue décide de ce que chacun en voit. */
     List<EvaluationEntity> findByDemandeId(UUID demandeId);
 
+    /**
+     * Évaluations reçues et révélées du profil public, la plus récente d'abord, avec le nom de chaque évaluateur lu dans
+     * la même instruction SQL par une sous-requête scalaire sur la clé primaire de {@code users} (#31 : avant, une lecture
+     * par évaluateur). Un évaluateur absent donnerait un nom {@code null} ; la clé étrangère l'interdit.
+     */
     @Query("""
-        SELECT e FROM EvaluationEntity e
+        SELECT new com.kartier.infrastructure.persistence.repository.EvaluationAvecEvaluateur(e,
+            (SELECT u.nom FROM UserEntity u WHERE u.id = e.evaluateurId))
+        FROM EvaluationEntity e
         WHERE e.evalueId = :evalueId AND e.revealedAt <= :instant
         ORDER BY e.createdAt DESC
         """)
-    List<EvaluationEntity> findReveleesRecues(@Param("evalueId") UUID evalueId, @Param("instant") LocalDateTime instant);
+    List<EvaluationAvecEvaluateur> findReveleesRecues(@Param("evalueId") UUID evalueId, @Param("instant") LocalDateTime instant);
 
     @Query("""
         SELECT AVG(e.note) FROM EvaluationEntity e

@@ -3,11 +3,9 @@ package com.kartier.application.service;
 import com.kartier.application.port.in.GetDemandesClientUseCase;
 import com.kartier.application.port.out.LoadDemandePort;
 import com.kartier.domain.model.Demande;
+import com.kartier.domain.model.pagination.Tranche;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
-import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -20,7 +18,7 @@ public class GetDemandesClientService implements GetDemandesClientUseCase {
     }
 
     @Override
-    public List<Demande> execute(UUID clientId) {
-        return loadDemandePort.findByClientId(clientId);
+    public Tranche<Demande> execute(Query query) {
+        return loadDemandePort.findByClientId(query.clientId(), query.pagination());
     }
 }

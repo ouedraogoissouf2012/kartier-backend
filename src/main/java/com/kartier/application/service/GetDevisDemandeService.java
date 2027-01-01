@@ -6,10 +6,9 @@ import com.kartier.application.port.out.LoadDevisPort;
 import com.kartier.domain.exception.AccesDevisRefuseException;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.Devis;
+import com.kartier.domain.model.pagination.Tranche;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 /**
  * Historique des devis d'une demande (#49), pour ses deux participants seulement. Une demande inexistante et une
@@ -28,10 +27,10 @@ public class GetDevisDemandeService implements GetDevisDemandeUseCase {
     }
 
     @Override
-    public List<Devis> execute(Query query) {
+    public Tranche<Devis> execute(Query query) {
         Demande demande = loadDemandePort.findById(query.demandeId())
             .filter(d -> d.participant(query.userId()).isPresent())
             .orElseThrow(AccesDevisRefuseException::demandeInaccessible);
-        return loadDevisPort.findByDemandeId(demande.getId());
+        return loadDevisPort.findByDemandeId(demande.getId(), query.pagination());
     }
 }

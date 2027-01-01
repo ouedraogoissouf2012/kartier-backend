@@ -8,6 +8,9 @@ import com.kartier.domain.model.litige.BeneficiaireDecision;
 import com.kartier.domain.model.litige.Litige;
 import com.kartier.domain.model.litige.MotifLitige;
 import com.kartier.domain.model.litige.StatutLitige;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.support.AvecPostgresReel;
 import com.kartier.support.TransactionsConcurrentes;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +28,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -210,12 +215,63 @@ class LitigePersistenceAdapterIT extends AvecPostgresReel {
         assertThat(adapter.findByDemandeId(UUID.randomUUID())).isEmpty();
         // La base est partagée par toutes les classes de test : on ne regarde que nos litiges.
         List<UUID> nosLitiges = List.of(premier.getId(), second.getId(), ailleurs.getId());
-        assertThat(adapter.findByStatutIn(Set.of(StatutLitige.OPEN, StatutLitige.CLOSED)).stream()
+        assertThat(toute(Set.of(StatutLitige.OPEN, StatutLitige.CLOSED)).stream()
             .map(Litige::getId).filter(nosLitiges::contains).toList())
             .containsExactly(ailleurs.getId(), premier.getId(), second.getId());
-        assertThat(adapter.findByStatutIn(Set.of(StatutLitige.CLOSED)).stream()
+        assertThat(toute(Set.of(StatutLitige.CLOSED)).stream()
             .map(Litige::getId).filter(nosLitiges::contains).toList())
             .containsExactly(premier.getId());
+    }
+
+    @Test
+    @DisplayName("file par pages (#32) : dates d'ouverture égales départagées par l'identifiant, dans l'ordre de PostgreSQL ; en "
+        + "suivant les curseurs, chaque litige une fois ; les autres statuts jamais")
+    void fileParPages() {
+        LocalDateTime jour = LocalDateTime.of(1988, 5, 5, 8, 0, 0, 750_000_000);
+        List<UUID> miens = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Demande concernee = demande();
+            miens.add(dansUneTransaction(() -> adapter.ajouter(
+                Litige.ouvrir(concernee, List.of(), client, MotifLitige.RETARD_OU_ABSENCE, DESCRIPTION, jour))).getId());
+        }
+        Demande derniere = demande();
+        miens.add(dansUneTransaction(() -> adapter.ajouter(
+            Litige.ouvrir(derniere, List.of(), client, MotifLitige.RETARD_OU_ABSENCE, DESCRIPTION, jour.plusHours(1)))).getId());
+        Demande retiree = demande();
+        Litige aRetirer = dansUneTransaction(() -> adapter.ajouter(
+            Litige.ouvrir(retiree, List.of(), client, MotifLitige.RETARD_OU_ABSENCE, DESCRIPTION, jour.plusMinutes(30))));
+        dansUneTransaction(() -> adapter.enregistrer(aRetirer, aRetirer.retirer(retiree, client, jour.plusMinutes(40))));
+        List<UUID> oracle = jdbc.queryForList("""
+            SELECT id FROM disputes WHERE statut = 'OPEN' AND ouvert_le BETWEEN ? AND ? ORDER BY ouvert_le, id""",
+            UUID.class, Timestamp.valueOf(jour), Timestamp.valueOf(jour.plusHours(1)));
+        // La file est partagée avec les autres tests : la lecture part d'une position juste avant le 5 mai 1988.
+        Curseur avantMonJour = new Curseur(jour.toLocalDate().atStartOfDay(), new UUID(0, 0));
+
+        Tranche<Litige> page = adapter.findByStatutIn(Set.of(StatutLitige.OPEN), new Pagination(2, avantMonJour));
+        Tranche<Litige> suivante = adapter.findByStatutIn(Set.of(StatutLitige.OPEN), new Pagination(2, page.suivant()));
+        List<UUID> lus = new ArrayList<>(page.elements().stream().map(Litige::getId).toList());
+        lus.addAll(suivante.elements().stream().map(Litige::getId).toList());
+
+        assertThat(oracle).containsExactlyInAnyOrderElementsOf(miens);
+        assertThat(page.suivant()).isEqualTo(new Curseur(jour, oracle.get(1)));
+        assertThat(lus).as("ordre (ouvert_le, id) croissant, ni doublon ni oubli, sans le litige retiré").isEqualTo(oracle);
+    }
+
+    @Test
+    @DisplayName("première page de la file : les plus anciens ouverts, dates égales en tête départagées par l'identifiant, "
+        + "exactement ceux de la requête équivalente de PostgreSQL")
+    void premierePage() {
+        for (int i = 0; i < 2; i++) {
+            Demande ancienne = demande();
+            dansUneTransaction(() -> adapter.ajouter(Litige.ouvrir(ancienne, List.of(), client, MotifLitige.RETARD_OU_ABSENCE,
+                DESCRIPTION, LocalDateTime.of(1970, 1, 1, 0, 0, 0, 500_000_000))));
+        }
+        List<UUID> oracle = jdbc.queryForList(
+            "SELECT id FROM disputes WHERE statut IN ('OPEN', 'CLOSED') ORDER BY ouvert_le, id LIMIT 3", UUID.class);
+
+        Tranche<Litige> page = adapter.findByStatutIn(Set.of(StatutLitige.OPEN, StatutLitige.CLOSED), new Pagination(3, null));
+
+        assertThat(page.elements()).extracting(Litige::getId).isEqualTo(oracle);
     }
 
     @Test
@@ -242,6 +298,21 @@ class LitigePersistenceAdapterIT extends AvecPostgresReel {
         MotifLitige motif = auteur.equals(client) ? MotifLitige.PRESTATION_NON_CONFORME : MotifLitige.NON_PAIEMENT;
         // Ouverture contrôlée par le domaine sur une demande sans litige : l'adapter seul doit faire respecter l'unicité.
         return Litige.ouvrir(demande, List.of(), auteur, motif, DESCRIPTION, le);
+    }
+
+    /** Toute la file des statuts donnés, page après page (la base est partagée : elle peut dépasser une page). */
+    private List<Litige> toute(Set<StatutLitige> statuts) {
+        List<Litige> tous = new ArrayList<>();
+        Pagination pagination = new Pagination(Pagination.TAILLE_MAX, null);
+        for (int garde = 0; garde < 1_000; garde++) {
+            Tranche<Litige> page = adapter.findByStatutIn(statuts, pagination);
+            tous.addAll(page.elements());
+            if (page.curseurSuivant().isEmpty()) {
+                return tous;
+            }
+            pagination = new Pagination(Pagination.TAILLE_MAX, page.suivant());
+        }
+        throw new AssertionError("plus de 1 000 pages : les curseurs ne progressent pas");
     }
 
     private <T> T dansUneTransaction(Supplier<T> ecriture) {

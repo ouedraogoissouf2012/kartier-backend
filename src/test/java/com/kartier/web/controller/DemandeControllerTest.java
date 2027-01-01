@@ -11,8 +11,10 @@ import com.kartier.domain.exception.TransitionStatutInvalideException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.Demande;
 import com.kartier.domain.model.ParticipantDemande;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.domain.model.StatutDemande;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -75,7 +77,7 @@ class DemandeControllerTest {
     private UpdateDemandeStatutUseCase updateDemandeStatutUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @WithMockUser(username = UTILISATEUR)
@@ -282,7 +284,8 @@ class DemandeControllerTest {
         @Test
         @DisplayName("mes demandes : jeton CLIENT, celles du client du jeton")
         void mesDemandesClient() throws Exception {
-            when(getDemandesClientUseCase.execute(CLIENT)).thenReturn(List.of(demandeCreee()));
+            when(getDemandesClientUseCase.execute(new GetDemandesClientUseCase.Query(CLIENT, Pagination.premiere())))
+                .thenReturn(Tranche.derniere(List.of(demandeCreee())));
 
             mvc.perform(get("/api/v1/demandes/mes-demandes").with(user(CLIENT.toString()).roles("CLIENT")))
                 .andExpect(status().isOk())
@@ -302,7 +305,8 @@ class DemandeControllerTest {
         @Test
         @DisplayName("demandes reçues : jeton PRESTATAIRE, celles du prestataire du jeton")
         void recuesPrestataire() throws Exception {
-            when(getDemandesRecuesUseCase.execute(PRESTATAIRE)).thenReturn(List.of(demandeCreee()));
+            when(getDemandesRecuesUseCase.execute(new GetDemandesRecuesUseCase.Query(PRESTATAIRE, Pagination.premiere())))
+                .thenReturn(Tranche.derniere(List.of(demandeCreee())));
 
             mvc.perform(get("/api/v1/demandes/recues").with(user(PRESTATAIRE.toString()).roles("PRESTATAIRE")))
                 .andExpect(status().isOk())

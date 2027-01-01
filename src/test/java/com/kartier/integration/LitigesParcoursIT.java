@@ -9,6 +9,7 @@ import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
 import com.kartier.domain.model.litige.MotifLitige;
 import com.kartier.support.AvecPostgresReel;
+import com.kartier.support.PagesHttp;
 import com.kartier.support.TransactionsConcurrentes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,7 +35,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -116,9 +116,9 @@ class LitigesParcoursIT extends AvecPostgresReel {
             .andExpect(jsonPath("$.statut").value("MEDIATION"))
             .andExpect(jsonPath("$.mediationDemandeePar").value("DEFENDEUR"));
         action(client, litige, "withdraw").andExpect(status().isConflict());
-        mvc.perform(get("/api/v1/admin/disputes").header(HttpHeaders.AUTHORIZATION, "Bearer " + admin.jeton()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$[*].id", hasItem(litige)));
+        // La file est partagée avec les autres tests et paginée (#32) : lue en entier, page après page.
+        assertThat(PagesHttp.toutes(mvc, json, "/api/v1/admin/disputes", admin.jeton()))
+            .extracting(element -> element.get("id").asText()).contains(litige);
         resoudre(admin, litige, "{\"enFaveurDe\": \"PARTAGE\", \"motivation\": \"" + MOTIVATION + "\"}")
             .andExpect(status().isBadRequest());
 

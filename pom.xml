@@ -25,6 +25,8 @@
         <!-- Remplace la 1.19.5 gérée par Spring Boot 3.2.3 : seules les 1.21.4+ dialoguent avec Docker Engine 29,
              qui refuse les versions d'API Docker antérieures à 1.44 (#49, tests d'intégration). -->
         <testcontainers.version>1.21.4</testcontainers.version>
+        <!-- Couverture des tests (profil « couverture », #30, ADR 0011). -->
+        <jacoco.version>0.8.13</jacoco.version>
     </properties>
 
     <dependencies>
@@ -180,4 +182,129 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Couverture des tests (#30, ADR 0011) : `mvn clean verify -Pcouverture`, joué par la CI. JaCoCo mesure les tests
+             unitaires (surefire → target/jacoco.exec) et d'intégration (failsafe → target/jacoco-it.exec), fusionne les deux
+             mesures, écrit le rapport (target/site/jacoco, dont jacoco.csv) et refuse le build sous le seuil. Hors de ce
+             profil, aucun agent n'est chargé : `mvn test`, `mvn verify` et les lots partiels d'IT restent inchangés (un lot
+             partiel ne peut pas atteindre un seuil calculé sur toute la suite). -->
+        <profile>
+            <id>couverture</id>
+            <properties>
+                <!-- Un point environ sous la mesure de la suite complète (98,24 % des lignes, 92,65 % des branches), arrondi
+                     vers le bas (ADR 0011). Ne jamais les baisser sans mettre l'ADR à jour ; les remonter quand la couverture
+                     progresse durablement. -->
+                <couverture.lignes.minimum>0.97</couverture.lignes.minimum>
+                <couverture.branches.minimum>0.91</couverture.branches.minimum>
+                <!-- Valeurs par défaut, remplacées par prepare-agent ; vides si JaCoCo est sauté (-Djacoco.skip). argLine reste
+                     surchargeable en ligne de commande (-DargLine="-Xmx1g …"), l'agent est ajouté devant. -->
+                <jacocoAgentUnitaires/>
+                <jacocoAgentIntegration/>
+                <argLine/>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <!-- @{…} : lu à l'exécution, après prepare-agent ; ${…} : lu à la lecture du pom. -->
+                            <argLine>@{jacocoAgentUnitaires} ${argLine}</argLine>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <argLine>@{jacocoAgentIntegration} ${argLine}</argLine>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <version>${jacoco.version}</version>
+                        <executions>
+                            <execution>
+                                <id>agent-unitaires</id>
+                                <goals>
+                                    <goal>prepare-agent</goal>
+                                </goals>
+                                <configuration>
+                                    <propertyName>jacocoAgentUnitaires</propertyName>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>agent-integration</id>
+                                <goals>
+                                    <goal>prepare-agent-integration</goal>
+                                </goals>
+                                <configuration>
+                                    <propertyName>jacocoAgentIntegration</propertyName>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>fusion</id>
+                                <phase>post-integration-test</phase>
+                                <goals>
+                                    <goal>merge</goal>
+                                </goals>
+                                <configuration>
+                                    <fileSets>
+                                        <fileSet>
+                                            <directory>${project.build.directory}</directory>
+                                            <includes>
+                                                <include>jacoco.exec</include>
+                                                <include>jacoco-it.exec</include>
+                                            </includes>
+                                        </fileSet>
+                                    </fileSets>
+                                    <destFile>${project.build.directory}/jacoco-fusion.exec</destFile>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>rapport</id>
+                                <phase>post-integration-test</phase>
+                                <goals>
+                                    <goal>report</goal>
+                                </goals>
+                                <configuration>
+                                    <dataFile>${project.build.directory}/jacoco-fusion.exec</dataFile>
+                                    <outputDirectory>${project.reporting.outputDirectory}/jacoco</outputDirectory>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <!-- Phase verify, après failsafe:verify (déclaré plus haut) : un échec de test est signalé
+                                     comme tel, pas comme une couverture insuffisante. -->
+                                <id>seuil</id>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                                <configuration>
+                                    <dataFile>${project.build.directory}/jacoco-fusion.exec</dataFile>
+                                    <rules>
+                                        <rule>
+                                            <element>BUNDLE</element>
+                                            <limits>
+                                                <limit>
+                                                    <counter>LINE</counter>
+                                                    <value>COVEREDRATIO</value>
+                                                    <minimum>${couverture.lignes.minimum}</minimum>
+                                                </limit>
+                                                <limit>
+                                                    <counter>BRANCH</counter>
+                                                    <value>COVEREDRATIO</value>
+                                                    <minimum>${couverture.branches.minimum}</minimum>
+                                                </limit>
+                                            </limits>
+                                        </rule>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

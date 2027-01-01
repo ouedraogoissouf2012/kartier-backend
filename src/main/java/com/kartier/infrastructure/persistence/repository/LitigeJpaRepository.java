@@ -4,6 +4,7 @@ import com.kartier.domain.model.litige.ActeurLitige;
 import com.kartier.domain.model.litige.BeneficiaireDecision;
 import com.kartier.domain.model.litige.StatutLitige;
 import com.kartier.infrastructure.persistence.entity.LitigeEntity;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -19,8 +20,22 @@ public interface LitigeJpaRepository extends JpaRepository<LitigeEntity, UUID> {
     /** Le plus récent d'abord ; l'identifiant départage deux litiges de même date, pour un ordre stable. */
     List<LitigeEntity> findByDemandeIdOrderByOuvertLeDescIdDesc(UUID demandeId);
 
-    /** Le plus ancien ouvert d'abord (file d'examen). */
-    List<LitigeEntity> findByStatutInOrderByOuvertLeAscIdAsc(Collection<StatutLitige> statuts);
+    /**
+     * Première page de la file d'examen : le plus ancien ouvert d'abord ; l'identifiant départage deux litiges de même
+     * date, pour un ordre total (#32, ADR 0013).
+     */
+    @Query("SELECT l FROM LitigeEntity l WHERE l.statut IN :statuts ORDER BY l.ouvertLe ASC, l.id ASC")
+    List<LitigeEntity> findFile(@Param("statuts") Collection<StatutLitige> statuts, Limit limite);
+
+    /** Page suivante de {@link #findFile} : les litiges strictement après la position (date, id). */
+    @Query("""
+        SELECT l FROM LitigeEntity l
+        WHERE l.statut IN :statuts
+          AND l.ouvertLe >= :date AND (l.ouvertLe > :date OR (l.ouvertLe = :date AND l.id > :id))
+        ORDER BY l.ouvertLe ASC, l.id ASC
+        """)
+    List<LitigeEntity> findFileApres(@Param("statuts") Collection<StatutLitige> statuts, @Param("date") LocalDateTime date,
+                                     @Param("id") UUID id, Limit limite);
 
     /**
      * Transition atomique : n'écrit que si le litige est encore au statut {@code statutLu} en base. Sous PostgreSQL

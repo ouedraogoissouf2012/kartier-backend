@@ -1,11 +1,14 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.fake.PagesEnMemoire.Sens;
 import com.kartier.application.port.out.LoadLitigePort;
 import com.kartier.application.port.out.SaveLitigePort;
 import com.kartier.domain.exception.ConflitLitigeException;
 import com.kartier.domain.exception.ConflitLitigeException.Motif;
 import com.kartier.domain.model.litige.Litige;
 import com.kartier.domain.model.litige.StatutLitige;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -79,11 +82,9 @@ public class InMemoryLitigeStore implements LoadLitigePort, SaveLitigePort {
     }
 
     @Override
-    public List<Litige> findByStatutIn(Set<StatutLitige> statuts) {
-        return litiges.values().stream()
-            .filter(l -> statuts.contains(l.getStatut()))
-            .sorted(Comparator.comparing(Litige::getOuvertLe))
-            .toList();
+    public Tranche<Litige> findByStatutIn(Set<StatutLitige> statuts, Pagination pagination) {
+        List<Litige> retenus = litiges.values().stream().filter(l -> statuts.contains(l.getStatut())).toList();
+        return PagesEnMemoire.page(retenus, Litige::getOuvertLe, Litige::getId, Sens.CROISSANT, pagination);
     }
 
     /** Ajoute un litige existant sans passer par {@link #ajouter} (arrange des tests). */

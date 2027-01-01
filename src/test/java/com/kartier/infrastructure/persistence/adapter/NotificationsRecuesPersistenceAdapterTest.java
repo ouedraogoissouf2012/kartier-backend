@@ -1,6 +1,9 @@
 package com.kartier.infrastructure.persistence.adapter;
 
 import com.kartier.domain.model.NotificationRecue;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.persistence.entity.NotificationEntity;
 import com.kartier.infrastructure.persistence.repository.NotificationJpaRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -9,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Limit;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,18 +34,39 @@ class NotificationsRecuesPersistenceAdapterTest {
     private NotificationsRecuesPersistenceAdapter adapter;
 
     @Test
-    @DisplayName("lit les notifications du destinataire par la requête triée et recopie chaque champ")
+    @DisplayName("première page : la requête triée, bornée à taille + 1, recopie chaque champ")
     void litEtConvertitLesNotifications() {
         UUID id = UUID.randomUUID();
         LocalDateTime creee = LocalDateTime.of(2026, 4, 2, 8, 0);
-        when(repository.findByUserIdOrderByCreatedAtDesc(DESTINATAIRE)).thenReturn(List.of(
-            NotificationEntity.builder()
-                .id(id).userId(DESTINATAIRE).titre("Demande acceptée")
-                .message("Demande acceptée : Fuite").lue(true).createdAt(creee)
-                .build()));
+        when(repository.findRecues(DESTINATAIRE, Limit.of(51))).thenReturn(List.of(notification(id, creee)));
 
-        assertThat(adapter.findByDestinataire(DESTINATAIRE)).containsExactly(
+        Tranche<NotificationRecue> lues = adapter.findByDestinataire(DESTINATAIRE, Pagination.premiere());
+
+        assertThat(lues.elements()).containsExactly(
             new NotificationRecue(id, "Demande acceptée", "Demande acceptée : Fuite", true, creee));
+        assertThat(lues.curseurSuivant()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("page suivante : la requête après la position ; une ligne de trop donne le curseur de la dernière rendue")
+    void pageSuivante() {
+        LocalDateTime creee = LocalDateTime.of(2026, 4, 2, 8, 0);
+        Curseur apres = new Curseur(creee.plusDays(1), UUID.randomUUID());
+        UUID rendue = UUID.randomUUID();
+        when(repository.findRecuesApres(DESTINATAIRE, apres.date(), apres.id(), Limit.of(2)))
+            .thenReturn(List.of(notification(rendue, creee), notification(UUID.randomUUID(), creee.minusDays(1))));
+
+        Tranche<NotificationRecue> lues = adapter.findByDestinataire(DESTINATAIRE, new Pagination(1, apres));
+
+        assertThat(lues.elements()).extracting(NotificationRecue::id).containsExactly(rendue);
+        assertThat(lues.suivant()).isEqualTo(new Curseur(creee, rendue));
+    }
+
+    private static NotificationEntity notification(UUID id, LocalDateTime creee) {
+        return NotificationEntity.builder()
+            .id(id).userId(DESTINATAIRE).titre("Demande acceptée")
+            .message("Demande acceptée : Fuite").lue(true).createdAt(creee)
+            .build();
     }
 
     @Test

@@ -14,7 +14,7 @@ import com.kartier.domain.model.matching.ServiceClasse;
 import com.kartier.domain.model.trustscore.ResultatMetrique;
 import com.kartier.domain.model.trustscore.StatutTrustScore;
 import com.kartier.domain.model.trustscore.TrustScore;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -79,7 +79,7 @@ class ServiceControllerTest {
     private CreateServiceUseCase createServiceUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @WithMockUser(username = CLIENT)

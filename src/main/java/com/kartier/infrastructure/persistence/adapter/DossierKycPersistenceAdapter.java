@@ -5,6 +5,9 @@ import com.kartier.application.port.out.SaveDossierKycPort;
 import com.kartier.domain.exception.ConflitKycException;
 import com.kartier.domain.model.kyc.DossierKyc;
 import com.kartier.domain.model.kyc.StatutKyc;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.persistence.entity.DossierKycEntity;
 import com.kartier.infrastructure.persistence.repository.DossierKycJpaRepository;
 import lombok.RequiredArgsConstructor;
@@ -44,10 +47,12 @@ public class DossierKycPersistenceAdapter implements LoadDossierKycPort, SaveDos
     }
 
     @Override
-    public List<DossierKyc> findByStatut(StatutKyc statut) {
-        return repository.findByStatutOrderBySoumisLeAscPrestataireIdAsc(statut).stream()
-            .map(DossierKycPersistenceAdapter::toDomain)
-            .toList();
+    public Tranche<DossierKyc> findByStatut(StatutKyc statut, Pagination pagination) {
+        List<DossierKycEntity> lus = pagination.curseur()
+            .map(apres -> repository.findFileApres(statut, apres.date(), apres.id(), Tranches.limite(pagination)))
+            .orElseGet(() -> repository.findFile(statut, Tranches.limite(pagination)));
+        return Tranches.de(lus, pagination, lu -> new Curseur(lu.getSoumisLe(), lu.getPrestataireId()),
+            DossierKycPersistenceAdapter::toDomain);
     }
 
     @Override

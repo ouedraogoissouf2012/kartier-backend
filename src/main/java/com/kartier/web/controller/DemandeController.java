@@ -5,10 +5,13 @@ import com.kartier.application.port.in.GetDemandesClientUseCase;
 import com.kartier.application.port.in.GetDemandesRecuesUseCase;
 import com.kartier.application.port.in.UpdateDemandeStatutUseCase;
 import com.kartier.domain.model.Demande;
+import com.kartier.domain.model.pagination.Pagination;
 import com.kartier.web.dto.request.CreateDemandeRequest;
 import com.kartier.web.dto.request.UpdateDemandeStatutRequest;
 import com.kartier.web.dto.response.DemandeResponse;
+import com.kartier.web.pagination.PaginationHttp;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -69,22 +72,36 @@ public class DemandeController {
 
     @GetMapping("/mes-demandes")
     @PreAuthorize("hasRole('CLIENT')")
-    @Operation(summary = "Mes demandes (CLIENT) — triées par date décroissante")
-    public ResponseEntity<List<DemandeResponse>> mesDemandes(Authentication auth) {
+    @Operation(summary = "Mes demandes (CLIENT) — la plus récente d'abord, par pages (#32)",
+        description = "Sans paramètre : les 50 demandes les plus récentes. Page suivante : en-tête X-Curseur-Suivant.")
+    public ResponseEntity<List<DemandeResponse>> mesDemandes(
+        @Parameter(description = PaginationHttp.DESCRIPTION_TAILLE)
+        @RequestParam(name = PaginationHttp.TAILLE, required = false) Integer taille,
+        @Parameter(description = PaginationHttp.DESCRIPTION_CURSEUR)
+        @RequestParam(name = PaginationHttp.CURSEUR, required = false) String curseur,
+        Authentication auth
+    ) {
         UUID clientId = UUID.fromString(auth.getName());
-        List<DemandeResponse> list = getDemandesClientUseCase.execute(clientId)
-            .stream().map(this::toResponse).toList();
-        return ResponseEntity.ok(list);
+        return PaginationHttp.reponse(getDemandesClientUseCase
+            .execute(new GetDemandesClientUseCase.Query(clientId, Pagination.de(taille, curseur)))
+            .map(this::toResponse));
     }
 
     @GetMapping("/recues")
     @PreAuthorize("hasRole('PRESTATAIRE')")
-    @Operation(summary = "Demandes reçues (PRESTATAIRE) — triées par date décroissante")
-    public ResponseEntity<List<DemandeResponse>> demandesRecues(Authentication auth) {
+    @Operation(summary = "Demandes reçues (PRESTATAIRE) — la plus récente d'abord, par pages (#32)",
+        description = "Sans paramètre : les 50 demandes les plus récentes. Page suivante : en-tête X-Curseur-Suivant.")
+    public ResponseEntity<List<DemandeResponse>> demandesRecues(
+        @Parameter(description = PaginationHttp.DESCRIPTION_TAILLE)
+        @RequestParam(name = PaginationHttp.TAILLE, required = false) Integer taille,
+        @Parameter(description = PaginationHttp.DESCRIPTION_CURSEUR)
+        @RequestParam(name = PaginationHttp.CURSEUR, required = false) String curseur,
+        Authentication auth
+    ) {
         UUID prestataireId = UUID.fromString(auth.getName());
-        List<DemandeResponse> list = getDemandesRecuesUseCase.execute(prestataireId)
-            .stream().map(this::toResponse).toList();
-        return ResponseEntity.ok(list);
+        return PaginationHttp.reponse(getDemandesRecuesUseCase
+            .execute(new GetDemandesRecuesUseCase.Query(prestataireId, Pagination.de(taille, curseur)))
+            .map(this::toResponse));
     }
 
     @PutMapping("/{id}/statut")
