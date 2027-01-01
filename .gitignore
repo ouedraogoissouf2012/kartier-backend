@@ -8,10 +8,10 @@ mvnw
 mvnw.cmd
 
 # ===== SECRETS =====
+# application-prod.yml est versionné (#34, ADR 0015) : il ne contient aucun secret, tout vient de l'environnement.
 .env
 .env.*
 application-local.yml
-application-prod.yml
 
 # ===== IDE =====
 .idea/

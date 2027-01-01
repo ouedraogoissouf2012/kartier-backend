@@ -1,0 +1,2 @@
+# #34 : refus de demarrer sans profil dev ou prod (VerificationProfil, ADR 0015).
+org.springframework.boot.env.EnvironmentPostProcessor=com.kartier.bootstrap.config.VerificationProfil

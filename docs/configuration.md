@@ -2,15 +2,32 @@
 
 Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune (#23).
 
+## Profils (#34)
+
+`SPRING_PROFILES_ACTIVE` choisit le profil : **`prod`** en production, **`dev`** sur un poste de développement. Sans l'un des deux, ou avec les deux, l'application **refuse de démarrer** (`VerificationProfil`), en disant quoi définir. D'autres profils peuvent s'y ajouter (`prod,surveillance`). Décisions et raisons : [`adr/0015-profils-et-origines-navigateur.md`](adr/0015-profils-et-origines-navigateur.md).
+
+| | `dev` (`application-dev.yml`) | `prod` (`application-prod.yml`) |
+|---|---|---|
+| Journaux de l'application (`com.kartier`) | DEBUG | INFO ; ni SQL ni valeurs liées (`org.hibernate.SQL`, `org.hibernate.orm.jdbc.bind` : WARN) |
+| Origines navigateur (CORS de l'API et WebSocket) | `KARTIER_CORS_ORIGINES`, à défaut `http://localhost:4200,http://localhost:3000` ; `http://` accepté | `KARTIER_CORS_ORIGINES` **obligatoire**, `https://` seulement |
+| Base de données | `DB_URL`, `DB_USERNAME`, à défaut la base locale | `DB_URL`, `DB_USERNAME` **obligatoires** |
+| Documentation de l'API (`/v3/api-docs`, `/swagger-ui.html`) | publiée | **désactivée** (404) |
+| Page d'erreur de repli de Spring Boot (`/error`) | réglages par défaut | ni message, ni exception, ni trace, ni erreurs de validation |
+| Secrets (`JWT_SECRET`, `DB_PASSWORD`, `KARTIER_KYC_*`) | obligatoires, sans valeur par défaut | obligatoires, sans valeur par défaut |
+
+`application.yml` ne contient que les réglages communs, sans valeur propre au développement. Les tests tournent dans le profil `dev` (`src/test/resources/application.properties`) ; `ProfilProductionParcoursIT` démarre l'application entière dans le profil `prod`. La CI n'a rien à définir.
+
 ## Variables
 
 | Variable | Obligatoire | Rôle |
 |---|---|---|
+| `SPRING_PROFILES_ACTIVE` | **oui** | `prod` en production, `dev` sur un poste de développement. Voir [Profils](#profils-34). |
 | `JWT_SECRET` | **oui** | Clé HS256 des jetons, encodée en base64, d'au moins 256 bits. Générer avec `openssl rand -base64 48`. Sans elle, ou si elle est trop courte, mal encodée ou déjà publiée, l'application **refuse de démarrer**. |
 | `DB_PASSWORD` | **oui** | Mot de passe PostgreSQL. `SPRING_DATASOURCE_PASSWORD` le remplace s'il est défini. |
-| `DB_URL` | non | Défaut : `jdbc:postgresql://localhost:5432/kartier_db` |
-| `DB_USERNAME` | non | Défaut : `postgres` |
-| `KARTIER_WS_ORIGINES` | en production | Origines navigateur autorisées sur `/ws`, séparées par des virgules. `*` et une liste vide refusent le démarrage (#22). Défaut : origines de développement. |
+| `DB_URL` | en production | Défaut dans le profil `dev` seulement : `jdbc:postgresql://localhost:5432/kartier_db` |
+| `DB_USERNAME` | en production | Défaut dans le profil `dev` seulement : `postgres` |
+| `KARTIER_CORS_ORIGINES` | **en production** | Origines navigateur autorisées, **une seule liste** pour le CORS de l'API et la poignée de main du WebSocket `/ws`, séparées par des virgules, chacune écrite comme le navigateur l'envoie : `https://admin.exemple.ci`. Vide, mal écrite, avec un joker, ou en `http://` dans le profil `prod` : l'application **refuse de démarrer**, en citant la valeur fautive. Défaut dans le profil `dev` seulement : `http://localhost:4200,http://localhost:3000`. Voir [Origines navigateur](#origines-navigateur-cors-et-websocket-34). |
+| `KARTIER_WS_ORIGINES` | non (ancien nom) | Remplacée par `KARTIER_CORS_ORIGINES` (#34). Encore lue quand celle-ci est absente, et s'applique alors **aussi** au CORS de l'API. À renommer là où elle est définie. |
 | `KARTIER_ADMIN_EMAIL`, `KARTIER_ADMIN_MOT_DE_PASSE` | non, les deux ensemble | Amorçage de l'administrateur (ci-dessous). Une seule des deux, ou un mot de passe de moins de 12 caractères, refuse le démarrage. |
 | `KARTIER_KYC_REPERTOIRE` | **oui** | Chemin **absolu** du répertoire des pièces d'identité (#8), hors de tout dossier servi par un serveur web. Créé au démarrage s'il manque. Absent, relatif, non inscriptible ou désignant un fichier : l'application **refuse de démarrer**. Voir [Pièces d'identité](#pièces-didentité-kyc-8). |
 | `KARTIER_KYC_CLE_CHIFFREMENT` | **oui** | Clé maîtresse AES-256 des fichiers privés, encodée en base64 (exactement 32 octets). Générer avec `openssl rand -base64 32`. Elle chiffre les pièces d'identité ; la clé des messages vocaux en est dérivée (#12). Absente ou invalide : l'application **refuse de démarrer**. **La perdre rend toutes les pièces et tous les messages vocaux stockés illisibles.** |
@@ -23,6 +40,7 @@ Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune 
 Exemple en local (PowerShell) :
 
 ```powershell
+$env:SPRING_PROFILES_ACTIVE = "dev"
 $env:JWT_SECRET = "<sortie de openssl rand -base64 48>"
 $env:DB_PASSWORD = "<mot de passe de votre base locale>"
 $env:KARTIER_KYC_REPERTOIRE = "C:\kartier-donnees\kyc"
@@ -31,6 +49,39 @@ mvn spring-boot:run
 ```
 
 Les tests n'ont besoin d'aucune de ces deux variables KYC : `ConfigurationKycDeTest` (code de test, absent du jar) fournit un répertoire temporaire et une clé tirée au hasard. Les messages vocaux des tests vont dans son sous-répertoire `messages-vocaux`.
+
+En production (jar ou conteneur) : `SPRING_PROFILES_ACTIVE=prod`, `KARTIER_CORS_ORIGINES`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `KARTIER_KYC_REPERTOIRE`, `KARTIER_KYC_CLE_CHIFFREMENT`, puis `java -jar kartier-backend.jar`.
+
+## Origines navigateur (CORS et WebSocket, #34)
+
+Un navigateur n'autorise une page à appeler l'API, ou à ouvrir le WebSocket `/ws`, que si l'origine de cette page (`https://admin.exemple.ci`) figure dans `KARTIER_CORS_ORIGINES`. L'application mobile n'envoie pas d'en-tête `Origin` : elle n'est pas concernée.
+
+| Sujet | Règle |
+|---|---|
+| Domaine de production | **Pas encore choisi** : aucun domaine n'est écrit dans le dépôt. Au déploiement, définir `KARTIER_CORS_ORIGINES` avec l'origine exacte du client web (plusieurs : séparées par des virgules, par exemple l'administration et le site public). Sans elle, le profil `prod` refuse de démarrer. |
+| Écriture | Exactement comme le navigateur l'envoie : `https://` + hôte en minuscules + `:port` seulement s'il n'est pas celui du schéma. Ni chemin, ni barre oblique finale, ni joker. Le message de refus donne la forme à écrire (`« https://admin.exemple.ci/ » : écrire « https://admin.exemple.ci »…`). |
+| Comparaison | À l'identique, pour l'API comme pour le WebSocket (brut et SockJS). Une autre origine reçoit **403**, sans en-tête CORS. |
+| API (`/api/**`) | Méthodes `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS` ; tout en-tête de requête ; identifiants autorisés ; en-têtes exposés au client web : `X-Correlation-Id` (#28) et `X-Curseur-Suivant` (#32). |
+| `http://` en production | Refusé (`kartier.cors.exiger-https`, vrai sauf dans le profil `dev`). Une dérogation (`KARTIER_CORS_EXIGERHTTPS=false`) n'est envisageable que derrière un réseau privé : elle relève d'une décision explicite, à consigner. |
+
+Au refus de démarrer, le journal cite chaque origine fautive et la règle enfreinte (relevé sur le jar, profil `prod`, `KARTIER_CORS_ORIGINES=https://app.exemple.ci,http://admin.exemple.ci`) ; la ligne `Origin` désigne l'endroit d'`application.yml` qui lit `KARTIER_CORS_ORIGINES` (à défaut `KARTIER_WS_ORIGINES`) :
+
+```
+APPLICATION FAILED TO START
+…
+    Property: kartier.cors.originesAutorisees
+    Value: "[https://app.exemple.ci, http://admin.exemple.ci]"
+    Origin: class path resource [application.yml] from <jar> - 57:26
+    Reason: « http://admin.exemple.ci » : https obligatoire dans ce profil (kartier.cors.exiger-https)
+```
+
+Sans `SPRING_PROFILES_ACTIVE` : `java.lang.IllegalStateException: Aucun profil choisi (profils actifs : aucun) : définir SPRING_PROFILES_ACTIVE=prod en production, ou SPRING_PROFILES_ACTIVE=dev sur un poste de développement (docs/configuration.md)`.
+
+Pour vérifier après déploiement (pré-vol CORS ; `200` et `Access-Control-Allow-Origin` attendus pour l'origine du client web, `403` pour toute autre) :
+
+```sh
+curl -si -X OPTIONS https://<api>/api/v1/demandes/mes-demandes -H "Origin: https://<client web>" -H "Access-Control-Request-Method: GET"
+```
 
 ## Pièces d'identité (KYC, #8)
 

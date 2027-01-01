@@ -1,0 +1,34 @@
+# Profil prod (#34) : SPRING_PROFILES_ACTIVE=prod. Aucun secret ni aucun domaine ici : tout vient de l'environnement, et
+# l'application refuse de démarrer s'il manque une valeur obligatoire (KARTIER_CORS_ORIGINES comprise). Décisions : ADR 0015 ;
+# variables : docs/configuration.md.
+spring:
+  jpa:
+    show-sql: false
+
+server:
+  error:
+    # Les erreurs de l'API suivent leur propre contrat (GlobalExceptionHandler, ADR 0009). La page d'erreur de repli de
+    # Spring Boot (/error) n'en dit pas plus : ni message, ni exception, ni trace, ni erreurs de validation.
+    include-message: never
+    include-exception: false
+    include-stacktrace: never
+    include-binding-errors: never
+
+springdoc:
+  # Pas de carte publique de l'API en production (ADR 0015) : le contrat se lit sur un poste de développement ou en CI.
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+kartier:
+  cors:
+    # Origines : KARTIER_CORS_ORIGINES (application.yml), sans valeur par défaut. https seulement.
+    exiger-https: true
+
+logging:
+  level:
+    com.kartier: INFO
+    # Ni SQL ni valeurs liées dans le journal de production, même si un niveau plus bavard est réglé ailleurs.
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.bind: WARN

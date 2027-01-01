@@ -6,6 +6,8 @@ import com.kartier.web.config.IdentifiantCorrelation;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -25,6 +27,7 @@ import java.util.List;
 import static com.kartier.web.pagination.PaginationHttp.ENTETE_CURSEUR_SUIVANT;
 
 @Configuration
+@EnableConfigurationProperties(OriginesNavigateur.class)
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
@@ -42,7 +45,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
             .csrf(AbstractHttpConfigurer::disable)
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .cors(Customizer.withDefaults())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
@@ -65,10 +68,16 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    /**
+     * CORS de l'API : origines de la configuration ({@link OriginesNavigateur}, #34), comparées à l'identique ; ce sont aussi
+     * celles de la poignée de main du WebSocket ({@link WebSocketConfig}). Spring Security retrouve cette source par le NOM
+     * du bean ({@code corsConfigurationSource}, {@code cors(withDefaults())}) : le contexte en a une autre,
+     * {@code mvcHandlerMappingIntrospector}, qui ne connaît aucune origine.
+     */
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    public CorsConfigurationSource corsConfigurationSource(OriginesNavigateur origines) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:4200", "http://localhost:3000"));
+        config.setAllowedOrigins(origines.originesAutorisees());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         // #28 : le client web lit l'identifiant de corrélation d'une réponse (également dans le corps d'une erreur) ;

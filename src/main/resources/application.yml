@@ -1,12 +1,14 @@
+# Réglages communs aux profils. Aucun profil n'est imposé ici (#34) : SPRING_PROFILES_ACTIVE choisit dev (poste de
+# développement, application-dev.yml) ou prod (application-prod.yml) ; sans l'un des deux, l'application refuse de
+# démarrer (VerificationProfil). Aucune valeur propre au développement ni aucun secret ici. Voir docs/configuration.md.
 spring:
   application:
     name: kartier-backend
-  profiles:
-    active: dev
 
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/kartier_db}
-    username: ${DB_USERNAME:postgres}
+    # Base locale par défaut dans le profil dev seulement (#34) : ailleurs, DB_URL et DB_USERNAME sont obligatoires.
+    url: ${DB_URL:}
+    username: ${DB_USERNAME:}
     # Aucun mot de passe par défaut (#23) : DB_PASSWORD (ou SPRING_DATASOURCE_PASSWORD) est obligatoire,
     # le démarrage est refusé sans (VerificationMotDePasseBase).
     password: ${DB_PASSWORD:}
@@ -47,10 +49,12 @@ kartier:
     # Amorçage de l'administrateur au démarrage (#23), voir docs/configuration.md. Les deux ensemble, ou aucun.
     email: ${KARTIER_ADMIN_EMAIL:}
     mot-de-passe: ${KARTIER_ADMIN_MOT_DE_PASSE:}
-  websocket:
-    # Origines navigateur autorisées sur /ws, séparées par des virgules. « * » est refusé au démarrage (#22).
-    # Les clients natifs (mobile) n'envoient pas d'en-tête Origin et ne sont pas concernés.
-    origines-autorisees: ${KARTIER_WS_ORIGINES:http://localhost:4200,http://localhost:3000}
+  cors:
+    # #34 : origines navigateur autorisées, UNE liste pour le CORS de l'API et la poignée de main du WebSocket /ws
+    # (OriginesNavigateur), séparées par des virgules, écrites comme le navigateur les envoie (https://admin.exemple.ci).
+    # Aucune valeur par défaut : vide, l'application refuse de démarrer. KARTIER_WS_ORIGINES (#22, ancien nom) est lue à
+    # défaut de KARTIER_CORS_ORIGINES. Les clients natifs (mobile) n'envoient pas d'en-tête Origin et ne sont pas concernés.
+    origines-autorisees: ${KARTIER_CORS_ORIGINES:${KARTIER_WS_ORIGINES:}}
   suivi:
     purge:
       # #11 : purge des positions GPS expirées (4 h après réception). Les lectures les ignorent déjà : ces durées
@@ -87,5 +91,5 @@ logging:
     # ligne écrite pendant son traitement ; vide hors requête (démarrage, tâches planifiées).
     correlation: "[%X{correlationId:-}] "
   level:
-    com.kartier: DEBUG
+    # Niveau des journaux de l'application : celui de la racine (INFO) ; DEBUG dans le profil dev seulement (#34).
     org.springframework.security: INFO
