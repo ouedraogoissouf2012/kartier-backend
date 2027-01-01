@@ -18,6 +18,7 @@ public interface UserPersistenceMapper {
     @Mapping(target = "quartierId", source = "quartierId")
     @Mapping(target = "actif",      source = "actif")
     @Mapping(target = "verifie",    source = "verifie")
+    @Mapping(target = "versionJetons", source = "versionJetons")
     @Mapping(target = "createdAt",  source = "createdAt")
     @Mapping(target = "updatedAt",  source = "updatedAt")
     User toDomain(UserEntity entity);

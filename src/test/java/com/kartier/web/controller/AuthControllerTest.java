@@ -7,7 +7,7 @@ import com.kartier.application.port.in.RegisterUserUseCase.Result;
 import com.kartier.bootstrap.config.SecurityConfig;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.model.UserRole;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,7 +54,7 @@ class AuthControllerTest {
     private LoginUserUseCase loginUserUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @DisplayName("role=ADMIN : 400 avec les valeurs acceptées, et le use case n'est jamais appelé (#20)")

@@ -20,7 +20,7 @@ import com.kartier.domain.model.heatmap.PeriodeHeatmap;
 import com.kartier.domain.model.heatmap.QuartierCarte;
 import com.kartier.domain.model.heatmap.RepartitionNotes;
 import com.kartier.domain.vo.GeoLocation;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -81,7 +81,7 @@ class AdminAnalyticsControllerTest {
     private GetRetentionCohortesUseCase getRetentionCohortesUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")

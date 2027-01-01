@@ -18,7 +18,7 @@ import com.kartier.domain.model.litige.Litige;
 import com.kartier.domain.model.litige.MotifLitige;
 import com.kartier.domain.model.litige.SituationLitigieuse;
 import com.kartier.domain.model.litige.StatutLitige;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -80,7 +80,7 @@ class AdminLitigeControllerTest {
     private ConsulterSituationLitigieuseUseCase consulterSituationLitigieuseUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Nested
     @DisplayName("PUT /api/v1/admin/disputes/{id}/resolve")
