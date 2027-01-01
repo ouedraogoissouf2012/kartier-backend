@@ -156,16 +156,21 @@ class OriginesNavigateurTest {
             .hasSize(3);
     }
 
+    /**
+     * Le message d'une violation est un modèle : sans échappement, {@code {message}} (attribut de la contrainte) y serait
+     * remplacé par « origines navigateur invalides ». Les deux autres formes restent littérales, échappées ou non : elles
+     * vérifient que l'échappement ne les abîme pas.
+     */
     @Test
-    @DisplayName("une valeur qui contient des accolades ou un dollar est citée telle quelle (jamais interprétée)")
+    @DisplayName("une valeur qui contient un paramètre de message, un ${…} ou une barre oblique inverse est citée telle quelle")
     void valeurCiteeTelleQuelle() {
-        assertThat(refus(origines(false, "https://{exemple}.ci", "https://${java.version}.ci", "https://a\\b.ci")))
+        assertThat(refus(origines(false, "https://{message}.ci", "https://${java.version}.ci", "https://a\\b.ci")))
             .containsExactly(
                 "« https://${java.version}.ci » n'est pas une origine http(s) : attendu schéma://hôte[:port] "
                     + "(exemple : https://admin.exemple.ci)",
                 "« https://a\\b.ci » n'est pas une origine http(s) : attendu schéma://hôte[:port] "
                     + "(exemple : https://admin.exemple.ci)",
-                "« https://{exemple}.ci » n'est pas une origine http(s) : attendu schéma://hôte[:port] "
+                "« https://{message}.ci » n'est pas une origine http(s) : attendu schéma://hôte[:port] "
                     + "(exemple : https://admin.exemple.ci)");
     }
 
