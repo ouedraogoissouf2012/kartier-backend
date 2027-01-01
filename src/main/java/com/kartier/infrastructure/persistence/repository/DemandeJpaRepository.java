@@ -18,26 +18,44 @@ import java.util.UUID;
 public interface DemandeJpaRepository extends JpaRepository<DemandeEntity, UUID> {
 
     /**
-     * La demande, verrouillée en écriture jusqu'à la fin de la transaction ({@code SELECT … FOR UPDATE}) : les
-     * soumissions concurrentes d'évaluations sur une même demande s'exécutent l'une après l'autre (#7).
+     * Sélection commune des lectures d'une demande (#31) : l'entité et les noms de ses deux participants, dans la même
+     * instruction SQL, par deux sous-requêtes scalaires sur la clé primaire de {@code users}. Avant #31, l'adapter lisait
+     * chaque participant à part : deux lectures de plus par demande chargée, N+1 sur les listes.
+     *
+     * <p>Des sous-requêtes et non des jointures : la clause {@code FROM} ne contient que {@code demandes}, si bien que
+     * {@link #findVerrouilleeAvecNomsById} reste une seule instruction ({@code … for no key update}) qui ne verrouille que la
+     * ligne de la demande, jamais celles des comptes dont les noms sont lus. Avec des jointures, Hibernate verrouille après
+     * coup (« follow-on locking ») : lecture sans verrou, puis {@code select id from demandes … for update} ; l'état lu
+     * précéderait le verrou (mesuré : {@code DemandePersistenceAdapterIT}, ADR 0012). Un compte absent donnerait un nom
+     * {@code null} ; les clés étrangères de {@code demandes} l'interdisent.
+     */
+    String AVEC_NOMS = """
+        SELECT new com.kartier.infrastructure.persistence.repository.DemandeAvecNoms(d,
+            (SELECT c.nom FROM UserEntity c WHERE c.id = d.clientId),
+            (SELECT p.nom FROM UserEntity p WHERE p.id = d.prestataireId))
+        FROM DemandeEntity d
+        """;
+
+    /** La demande et ses noms ({@link #AVEC_NOMS}), sans verrou. */
+    @Query(AVEC_NOMS + "WHERE d.id = :id")
+    Optional<DemandeAvecNoms> findAvecNomsById(@Param("id") UUID id);
+
+    /**
+     * La demande et ses noms ({@link #AVEC_NOMS}), verrouillée en écriture jusqu'à la fin de la transaction
+     * ({@code SELECT … FOR UPDATE}) : les soumissions concurrentes d'évaluations sur une même demande s'exécutent l'une
+     * après l'autre (#7). Le verrou ne porte que sur la ligne de la demande.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT d FROM DemandeEntity d WHERE d.id = :id")
-    Optional<DemandeEntity> findVerrouilleeById(@Param("id") UUID id);
+    @Query(AVEC_NOMS + "WHERE d.id = :id")
+    Optional<DemandeAvecNoms> findVerrouilleeAvecNomsById(@Param("id") UUID id);
 
-    @Query("""
-        SELECT d FROM DemandeEntity d
-        WHERE d.clientId = :clientId
-        ORDER BY d.createdAt DESC
-        """)
-    List<DemandeEntity> findByClientId(@Param("clientId") UUID clientId);
+    /** Demandes du client et leurs noms ({@link #AVEC_NOMS}), la plus récente d'abord. */
+    @Query(AVEC_NOMS + "WHERE d.clientId = :clientId ORDER BY d.createdAt DESC")
+    List<DemandeAvecNoms> findAvecNomsByClientId(@Param("clientId") UUID clientId);
 
-    @Query("""
-        SELECT d FROM DemandeEntity d
-        WHERE d.prestataireId = :prestataireId
-        ORDER BY d.createdAt DESC
-        """)
-    List<DemandeEntity> findByPrestataireId(@Param("prestataireId") UUID prestataireId);
+    /** Demandes adressées au prestataire et leurs noms ({@link #AVEC_NOMS}), la plus récente d'abord. */
+    @Query(AVEC_NOMS + "WHERE d.prestataireId = :prestataireId ORDER BY d.createdAt DESC")
+    List<DemandeAvecNoms> findAvecNomsByPrestataireId(@Param("prestataireId") UUID prestataireId);
 
     /**
      * Demandes adressées au prestataire et reçues dans [debut, fin] ({@code debut} {@code null} : sans borne basse), par

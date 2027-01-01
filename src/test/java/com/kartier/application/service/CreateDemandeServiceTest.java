@@ -83,6 +83,33 @@ class CreateDemandeServiceTest {
     }
 
     @Test
+    @DisplayName("la demande porte les noms du client et du prestataire, ceux des comptes relus pour les contrôles (#31)")
+    void nomsDesParticipants() {
+        users.existe(Utilisateurs.client(CLIENT).toBuilder().nom("Awa Kouassi").build());
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE).toBuilder().nom("Yao Plombier").build());
+
+        Demande creee = service.execute(commande(CLIENT, PRESTATAIRE));
+
+        assertThat(creee.getClientNom()).isEqualTo("Awa Kouassi");
+        assertThat(creee.getPrestataireNom()).isEqualTo("Yao Plombier");
+        assertThat(demandes.sauvegardes()).singleElement().satisfies(d -> {
+            assertThat(d.getClientNom()).as("le port ne relit aucun compte : il reçoit les noms").isEqualTo("Awa Kouassi");
+            assertThat(d.getPrestataireNom()).isEqualTo("Yao Plombier");
+        });
+    }
+
+    @Test
+    @DisplayName("sans prestataire visé : le nom du client, aucun nom de prestataire")
+    void nomSansPrestataire() {
+        users.existe(Utilisateurs.client(CLIENT).toBuilder().nom("Awa Kouassi").build());
+
+        Demande creee = service.execute(commande(CLIENT, null));
+
+        assertThat(creee.getClientNom()).isEqualTo("Awa Kouassi");
+        assertThat(creee.getPrestataireNom()).isNull();
+    }
+
+    @Test
     @DisplayName("le prestataire visé reçoit une notification « Nouvelle demande »")
     void notifieLePrestataire() {
         service.execute(commande(CLIENT, PRESTATAIRE));
