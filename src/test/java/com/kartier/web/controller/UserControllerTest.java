@@ -11,7 +11,7 @@ import com.kartier.domain.model.statistiques.FenetreStatistiques;
 import com.kartier.domain.model.statistiques.PeriodeStatistiques;
 import com.kartier.domain.model.statistiques.StatistiquesPrestataire;
 import com.kartier.domain.exception.UtilisateurIntrouvableException;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -73,7 +73,7 @@ class UserControllerTest {
     private GetStatistiquesPrestataireUseCase getStatistiquesPrestataireUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     /**
      * {@code POST /api/v1/users/evaluations} est retirée (#7, #25) : elle laissait noter n'importe qui, sans demande,

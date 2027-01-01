@@ -12,7 +12,7 @@ import com.kartier.domain.model.audio.FormatAudio;
 import com.kartier.domain.model.pagination.Pagination;
 import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.domain.model.audio.ReferenceAudio;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,7 +77,7 @@ class ChatControllerTest {
     private SimpMessagingTemplate messagingTemplate;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @WithMockUser(username = UTILISATEUR)

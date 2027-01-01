@@ -19,7 +19,10 @@ public enum CodeRefus {
      * n'existe pas là où l'API ne distingue pas l'absence du refus (anti-énumération, #22, ADR 0007).
      */
     ACCES_REFUSE,
-    /** Le compte de l'appelant est désactivé, alors que son jeton est encore valide (#29). */
+    /**
+     * Le compte de l'appelant est désactivé : à la connexion (mot de passe correct), ou avec un jeton émis avant la
+     * désactivation (#29). Le client déconnecte l'utilisateur.
+     */
     COMPTE_DESACTIVE,
 
     // --- Ressource introuvable ----------------------------------------------------------------------------------------
@@ -141,5 +144,10 @@ public enum CodeRefus {
     /** Positions d'une même demande trop rapprochées : réessayer après l'attente indiquée. */
     PUBLICATION_TROP_FREQUENTE,
     /** Adresse e-mail ou mot de passe incorrect. */
-    IDENTIFIANTS_INVALIDES
+    IDENTIFIANTS_INVALIDES,
+    /**
+     * Jeton authentique et non expiré qui ne décrit plus le compte : réactivé ou désactivé depuis l'émission, autre rôle,
+     * compte inconnu, jeton antérieur à #29. Le client se reconnecte.
+     */
+    SESSION_REVOQUEE
 }

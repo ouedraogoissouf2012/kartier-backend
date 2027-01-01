@@ -248,3 +248,15 @@ Toute réponse de l'API porte l'en-tête `X-Correlation-Id` (un UUID tiré par l
 ```
 
 Pour retrouver la trace d'une erreur signalée par un utilisateur, chercher l'identifiant qu'il transmet dans le journal : `logging.pattern.correlation` (`application.yml`) l'écrit sur **chaque** ligne de la requête, y compris celles de Hibernate (erreur SQL d'origine). Un refus (4xx) n'est journalisé qu'en DEBUG, sans son message. Une configuration de journalisation remplacée (`logback-spring.xml`, agrégateur de journaux) doit garder la valeur MDC `correlationId`.
+
+## Révocation des sessions des comptes désactivés (#29, V25)
+L'état du compte est relu en base à **chaque** requête authentifiée et à chaque trame STOMP qui agit (contrat et choix : [`adr/0010-revocation-sessions-comptes-desactives.md`](adr/0010-revocation-sessions-comptes-desactives.md)). Un compte désactivé (`PUT /admin/users/{id}/toggle-actif`) est refusé dès la requête suivante (403 `COMPTE_DESACTIVE`) et ses sessions temps réel sont fermées ; réactivé, il doit se reconnecter : ses anciens jetons restent refusés (401 `SESSION_REVOQUEE`).
+
+- **Au déploiement de V25**, les jetons déjà émis ne portent pas de version : ils sont refusés, et **chaque utilisateur se reconnecte une fois**.
+- **Intervention en SQL** : `UPDATE users SET actif = FALSE WHERE id = …` suffit à bloquer un compte dès la requête suivante, mais ne révoque pas ses jetons. Pour les révoquer aussi (et fermer la porte à une réactivation qui les ferait revivre), avancer la version dans la même requête :
+
+```sql
+UPDATE users SET actif = FALSE, version_jetons = version_jetons + 1 WHERE id = '…';
+```
+
+Les sessions STOMP déjà ouvertes ne sont fermées que par la désactivation via l'API. Après une intervention en SQL, elles ne peuvent plus s'abonner à rien, mais leurs abonnements déjà acceptés reçoivent encore les diffusions jusqu'à leur déconnexion ou au redémarrage de l'application : préférer l'API.

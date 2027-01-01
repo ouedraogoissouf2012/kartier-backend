@@ -16,7 +16,7 @@ import com.kartier.domain.model.litige.DecisionLitige;
 import com.kartier.domain.model.litige.Litige;
 import com.kartier.domain.model.litige.MotifLitige;
 import com.kartier.domain.model.litige.StatutLitige;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -86,7 +86,7 @@ class LitigeControllerTest {
     private ListerLitigesDemandeUseCase listerLitigesDemandeUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Nested
     @DisplayName("POST /api/v1/disputes")

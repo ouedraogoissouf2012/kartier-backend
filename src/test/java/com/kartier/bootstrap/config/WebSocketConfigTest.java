@@ -2,6 +2,7 @@ package com.kartier.bootstrap.config;
 
 import com.kartier.infrastructure.security.AuthentificationStompInterceptor;
 import com.kartier.web.websocket.AutorisationStompInterceptor;
+import com.kartier.web.websocket.ErreursStomp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
@@ -11,6 +12,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -50,5 +52,17 @@ class WebSocketConfigTest {
         WebSocketConfig config = new WebSocketConfig(authentification, autorisation, ORIGINES);
 
         assertThat(config.intercepteursEntrants()).containsExactly(authentification, autorisation);
+    }
+
+    @Test
+    @DisplayName("une trame refusée reçoit une trame ERROR typée (message et code du refus, #29)")
+    void erreursTypees() {
+        StompEndpointRegistry registre = mock(StompEndpointRegistry.class, RETURNS_DEEP_STUBS);
+        WebSocketConfig config = new WebSocketConfig(mock(AuthentificationStompInterceptor.class),
+            mock(AutorisationStompInterceptor.class), ORIGINES);
+
+        config.registerStompEndpoints(registre);
+
+        verify(registre).setErrorHandler(any(ErreursStomp.class));
     }
 }

@@ -14,7 +14,7 @@ import com.kartier.domain.model.ParticipantDemande;
 import com.kartier.domain.model.pagination.Pagination;
 import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.domain.model.StatutDemande;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -76,7 +76,7 @@ class DemandeControllerTest {
     private UpdateDemandeStatutUseCase updateDemandeStatutUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Test
     @WithMockUser(username = UTILISATEUR)
