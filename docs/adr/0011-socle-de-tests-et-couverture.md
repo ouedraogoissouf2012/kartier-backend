@@ -1,4 +1,4 @@
-# ADR 0010 : socle de tests, parcours critiques et seuil de couverture
+# ADR 0011 : socle de tests, parcours critiques et seuil de couverture
 
 - **Statut** : proposé, 2026-12-26 (#30), à valider par le propriétaire du dépôt (décisions marquées **[à valider]**)
 - **Contexte** : l'audit du 2026-12-24 (#30) constatait 0 test et aucune exécution de la CI. Depuis : tests unitaires

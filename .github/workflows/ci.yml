@@ -23,7 +23,7 @@ jobs:
           cache: maven
 
       # Tests unitaires (surefire), tests d'intégration sur PostgreSQL réel (failsafe, Testcontainers) et seuil de
-      # couverture JaCoCo sur les deux suites fusionnées (profil « couverture », ADR 0010).
+      # couverture JaCoCo sur les deux suites fusionnées (profil « couverture », ADR 0011).
       - name: Build and run tests
         id: build
         run: mvn clean verify -Pcouverture --no-transfer-progress

@@ -25,7 +25,7 @@
         <!-- Remplace la 1.19.5 gérée par Spring Boot 3.2.3 : seules les 1.21.4+ dialoguent avec Docker Engine 29,
              qui refuse les versions d'API Docker antérieures à 1.44 (#49, tests d'intégration). -->
         <testcontainers.version>1.21.4</testcontainers.version>
-        <!-- Couverture des tests (profil « couverture », #30, ADR 0010). -->
+        <!-- Couverture des tests (profil « couverture », #30, ADR 0011). -->
         <jacoco.version>0.8.13</jacoco.version>
     </properties>
 
@@ -184,7 +184,7 @@
     </build>
 
     <profiles>
-        <!-- Couverture des tests (#30, ADR 0010) : `mvn clean verify -Pcouverture`, joué par la CI. JaCoCo mesure les tests
+        <!-- Couverture des tests (#30, ADR 0011) : `mvn clean verify -Pcouverture`, joué par la CI. JaCoCo mesure les tests
              unitaires (surefire → target/jacoco.exec) et d'intégration (failsafe → target/jacoco-it.exec), fusionne les deux
              mesures, écrit le rapport (target/site/jacoco, dont jacoco.csv) et refuse le build sous le seuil. Hors de ce
              profil, aucun agent n'est chargé : `mvn test`, `mvn verify` et les lots partiels d'IT restent inchangés (un lot
@@ -193,7 +193,7 @@
             <id>couverture</id>
             <properties>
                 <!-- Un point environ sous la mesure de la suite complète (98,24 % des lignes, 92,65 % des branches), arrondi
-                     vers le bas (ADR 0010). Ne jamais les baisser sans mettre l'ADR à jour ; les remonter quand la couverture
+                     vers le bas (ADR 0011). Ne jamais les baisser sans mettre l'ADR à jour ; les remonter quand la couverture
                      progresse durablement. -->
                 <couverture.lignes.minimum>0.97</couverture.lignes.minimum>
                 <couverture.branches.minimum>0.91</couverture.branches.minimum>
