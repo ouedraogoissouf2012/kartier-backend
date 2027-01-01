@@ -1,11 +1,12 @@
 package com.kartier.infrastructure.persistence.entity;
 
 import com.kartier.domain.model.CategorieService;
+import com.kartier.domain.vo.Tarif;
+import com.kartier.infrastructure.persistence.converter.TarifConverter;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -35,8 +36,9 @@ public class ServiceOffertEntity {
     @Column(length = 1000)
     private String description;
 
-    @Column(precision = 10, scale = 2)
-    private BigDecimal tarif;
+    /** Francs CFA entiers (BIGINT, V27) ; {@code null} : prix à discuter. */
+    @Convert(converter = TarifConverter.class)
+    private Tarif tarif;
 
     @Column(nullable = false)
     private boolean disponible = true;

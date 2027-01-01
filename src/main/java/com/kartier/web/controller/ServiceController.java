@@ -4,10 +4,12 @@ import com.kartier.application.port.in.ComputeMatchingScoreUseCase;
 import com.kartier.application.port.in.CreateServiceUseCase;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.ServiceOffert;
+import com.kartier.domain.model.matching.RayonRecherche;
 import com.kartier.domain.model.matching.ServiceClasse;
 import com.kartier.web.dto.request.CreateServiceRequest;
 import com.kartier.web.dto.response.ServiceOffertResponse;
 import com.kartier.web.dto.response.ServiceTrouveResponse;
+import com.kartier.web.dto.response.TarifHttp;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,11 +42,12 @@ public class ServiceController {
     @Operation(summary = "Rechercher des services à proximité, du plus pertinent au moins pertinent (score de matching, #13)",
         description = "Au plus 50 services disponibles dans le rayon (5 km par défaut), triés par score de matching décroissant "
             + "(35 × distance + 25 × Trust Score + 20 × disponibilité + 20 × historique avec l'utilisateur), puis par "
-            + "distance, puis par identifiant. 400 si les coordonnées ou le rayon sont invalides.")
+            + "distance, puis par identifiant. 400 COORDONNEES_INVALIDES si lat n'est pas dans [-90, 90] ou lon dans "
+            + "[-180, 180] ; 400 RAYON_RECHERCHE_INVALIDE si le rayon n'est pas dans ]0, 50] km (#33).")
     public ResponseEntity<List<ServiceTrouveResponse>> search(
         @RequestParam double lat,
         @RequestParam double lon,
-        @RequestParam(defaultValue = "5.0") double rayon,
+        @RequestParam(defaultValue = "" + RayonRecherche.PAR_DEFAUT_KM) double rayon,
         @RequestParam(required = false) CategorieService categorie,
         Authentication auth
     ) {
@@ -61,7 +64,8 @@ public class ServiceController {
     @PreAuthorize("hasRole('PRESTATAIRE')")
     @Operation(summary = "Publier un service (PRESTATAIRE)",
         description = "Le prestataire est celui du jeton. 403 si le jeton n'a pas le rôle PRESTATAIRE, ou si le compte n'est "
-            + "pas un prestataire actif en base (#24).")
+            + "pas un prestataire actif en base (#24). tarif : francs CFA entiers, de 1 à 10 000 000, ou absent (prix à "
+            + "discuter) ; sinon 400 VALIDATION_ECHOUEE (#33).")
     public ResponseEntity<ServiceOffertResponse> create(
         @Valid @RequestBody CreateServiceRequest request,
         Authentication auth
@@ -92,7 +96,7 @@ public class ServiceController {
             s.getCategorie(),
             s.getTitre(),
             s.getDescription(),
-            s.getTarif(),
+            TarifHttp.francsCfa(s.getTarif()),
             s.isDisponible(),
             s.getDistanceKm(),
             s.isPrestataireVerifie()

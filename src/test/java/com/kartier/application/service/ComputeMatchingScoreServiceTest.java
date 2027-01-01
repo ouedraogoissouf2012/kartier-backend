@@ -299,20 +299,29 @@ class ComputeMatchingScoreServiceTest {
         });
     }
 
-    @ParameterizedTest(name = "rayon {0} : 5 km")
-    @ValueSource(doubles = {0.0, -3.0})
-    @DisplayName("rayon nul ou négatif : 5 km par défaut, pour le filtre comme pour la distance")
-    void rayonParDefaut(double rayon) {
+    @Test
+    @DisplayName("rayon maximal (50 km) : retenu pour le filtre comme pour la distance (#33)")
+    void rayonMaximal() {
         UUID prestataire = prestataire("11111111-0000-0000-0000-000000000001");
-        service("aaaaaaaa-0000-0000-0000-000000000001", prestataire, 2.5, true);
+        service("aaaaaaaa-0000-0000-0000-000000000001", prestataire, 25.0, true);
 
-        List<ServiceClasse> resultats = service.execute(new Query(CLIENT, LAT, LON, rayon, null));
+        List<ServiceClasse> resultats = service.execute(new Query(CLIENT, LAT, LON, 50.0, null));
 
         assertThat(candidats.recherches()).singleElement().satisfies(recherche -> {
-            assertThat(recherche.rayon().km()).isEqualTo(5.0);
+            assertThat(recherche.rayon().km()).isEqualTo(50.0);
             assertThat(recherche.categorie()).isNull();
         });
         assertThat(resultats.get(0).score().resultatDe(DISTANCE).valeur()).isEqualTo(new BigDecimal("50.0"));
+    }
+
+    @ParameterizedTest(name = "rayon {0}")
+    @ValueSource(doubles = {0.0, -0.0, -3.0, 50.000001, 20015.0})
+    @DisplayName("rayon nul, négatif ou au-delà de 50 km : refusé (400) avant toute lecture, jamais remplacé par 5 km (#33)")
+    void rayonHorsBornes(double rayon) {
+        assertThatThrownBy(() -> service.execute(new Query(CLIENT, LAT, LON, rayon, null)))
+            .isInstanceOf(RayonRechercheInvalideException.class);
+
+        assertThat(candidats.recherches()).isEmpty();
     }
 
     @Test

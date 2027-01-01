@@ -11,6 +11,7 @@ import com.kartier.web.dto.response.CodeErreurHttp;
 import com.kartier.web.dto.response.ErrorResponse;
 import com.kartier.web.dto.response.PrestataireProfileResponse;
 import com.kartier.web.dto.response.PrestataireStatsResponse;
+import com.kartier.web.dto.response.TarifHttp;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -109,7 +110,7 @@ public class UserController {
         var services = p.getServices().stream()
             .map(s -> new PrestataireProfileResponse.ServiceItem(
                 s.getId(), s.getCategorie(), s.getTitre(),
-                s.getDescription(), s.getTarif(), s.isDisponible()))
+                s.getDescription(), TarifHttp.francsCfa(s.getTarif()), s.isDisponible()))
             .toList();
 
         var evaluations = p.getEvaluations().stream()

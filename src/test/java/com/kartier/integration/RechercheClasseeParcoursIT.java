@@ -228,9 +228,25 @@ class RechercheClasseeParcoursIT extends AvecPostgresReel {
         mvc.perform(get("/api/v1/services/search").param("lat", "5").param("lon", "-4").param("rayon", "Infinity")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + jetonClient))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.message").value("Rayon de recherche invalide : un nombre fini de kilomètres est attendu"));
+            .andExpect(jsonPath("$.message")
+                .value("Rayon de recherche invalide : un nombre de kilomètres supérieur à 0 et d'au plus 50 est attendu"));
         mvc.perform(get("/api/v1/services/search").param("lat", "5").param("lon", "-4"))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("rayon de 50 km : le prestataire à 49,9 km est trouvé ; au-delà de 50 km ou nul : 400 RAYON_RECHERCHE_INVALIDE (#33)")
+    void rayonMaximal() throws Exception {
+        UUID loin = service(prestataire(49.9, false));
+
+        assertThat(ids(rechercher(50.0))).contains(loin);
+        for (String rayon : List.of("50.000001", "0", "-5")) {
+            mvc.perform(get("/api/v1/services/search").param("lat", String.valueOf(latitude))
+                    .param("lon", String.valueOf(longitude)).param("rayon", rayon)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + jetonClient))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RAYON_RECHERCHE_INVALIDE"));
+        }
     }
 
     private long requetesDUneRecherche(int resultatsAttendus) throws Exception {

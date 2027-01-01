@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -200,6 +201,73 @@ class DemandeControllerTest {
                 .andExpect(status().isForbidden());
 
             verifyNoInteractions(createDemandeUseCase);
+        }
+
+        @ParameterizedTest(name = "({0}, {1})")
+        @CsvSource(nullValues = "absente", value = {
+            "90, 180, 90.0, 180.0", "-90, -180, -90.0, -180.0", "-0.0, 0, -0.0, 0.0", "absente, absente, absente, absente"})
+        @DisplayName("coordonnées aux bornes, ou absentes toutes deux : 201, transmises telles quelles au domaine (#33)")
+        void coordonneesAcceptees(String latitude, String longitude, Double latitudeRecue, Double longitudeRecue) throws Exception {
+            creationAppliqueLeDomaine();
+
+            creerAvec(latitude, longitude)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.latitude").value(latitudeRecue))
+                .andExpect(jsonPath("$.longitude").value(longitudeRecue));
+        }
+
+        @ParameterizedTest(name = "({0}, {1})")
+        @CsvSource(nullValues = "absente", delimiter = ';', value = {
+            // Juste au-delà des bornes, très loin, non finies (1e400 se lit +∞ ; « NaN » et « Infinity » sont des textes
+            // que Jackson convertit en nombre), ou une coordonnée sans l'autre.
+            "90.000001; 0; Latitude invalide : un nombre compris entre -90 et 90 est attendu",
+            "-90.000001; 0; Latitude invalide : un nombre compris entre -90 et 90 est attendu",
+            "1e400; 0; Latitude invalide : un nombre compris entre -90 et 90 est attendu",
+            "\"NaN\"; 0; Latitude invalide : un nombre compris entre -90 et 90 est attendu",
+            "\"-Infinity\"; 0; Latitude invalide : un nombre compris entre -90 et 90 est attendu",
+            "0; 180.000001; Longitude invalide : un nombre compris entre -180 et 180 est attendu",
+            "0; -1e400; Longitude invalide : un nombre compris entre -180 et 180 est attendu",
+            "0; \"Infinity\"; Longitude invalide : un nombre compris entre -180 et 180 est attendu",
+            "5.35; absente; Coordonnées incomplètes : la latitude et la longitude vont ensemble",
+            "absente; -3.98; Coordonnées incomplètes : la latitude et la longitude vont ensemble",
+        })
+        @DisplayName("coordonnée hors bornes, non finie ou seule : 400 COORDONNEES_INVALIDES, message du domaine (#33)")
+        void coordonneesRefusees(String latitude, String longitude, String message) throws Exception {
+            creationAppliqueLeDomaine();
+
+            creerAvec(latitude, longitude)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value("COORDONNEES_INVALIDES"))
+                .andExpect(jsonPath("$.message").value(message));
+        }
+
+        @Test
+        @DisplayName("coordonnée qui n'est pas un nombre : 400 VALIDATION_ECHOUEE nommant le champ, le use case n'est pas appelé (#33)")
+        void coordonneeIllisible() throws Exception {
+            creerAvec("\"cinq\"", "-3.98")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ECHOUEE"))
+                .andExpect(jsonPath("$.message").value("Valeur invalide pour « latitude »"));
+
+            verifyNoInteractions(createDemandeUseCase);
+        }
+
+        /** Le use case simulé construit la demande comme le vrai : la saisie HTTP atteint le domaine telle quelle. */
+        private void creationAppliqueLeDomaine() {
+            when(createDemandeUseCase.execute(any())).thenAnswer(appel -> {
+                CreateDemandeUseCase.Command commande = appel.getArgument(0);
+                return demandeCreee().toBuilder().latitude(commande.latitude()).longitude(commande.longitude()).build();
+            });
+        }
+
+        /** Corps valide hors coordonnées ; une coordonnée {@code null} est absente du corps, les autres y sont écrites telles quelles. */
+        private ResultActions creerAvec(String latitude, String longitude) throws Exception {
+            String coordonnees = (latitude == null ? "" : ", \"latitude\": " + latitude)
+                + (longitude == null ? "" : ", \"longitude\": " + longitude);
+            return mvc.perform(post("/api/v1/demandes").with(user(CLIENT.toString()).roles("CLIENT"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"categorie\": \"PLOMBERIE\", \"titre\": \"Fuite sous l'évier\"" + coordonnees + "}"));
         }
 
         private ResultActions creer(RequestPostProcessor utilisateur) throws Exception {

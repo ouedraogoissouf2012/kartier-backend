@@ -2,6 +2,7 @@ package com.kartier.domain.model;
 
 import com.kartier.domain.exception.AccesDemandeRefuseException;
 import com.kartier.domain.exception.CodeRefus;
+import com.kartier.domain.exception.CoordonneesInvalidesException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -164,6 +165,54 @@ class DemandeTest {
                     .isNotNull()
                     .isNotEqualTo(Array.get(Array.newInstance(champ.getType(), 1), 0));
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("position (#33)")
+    class Position {
+
+        @Test
+        @DisplayName("sans coordonnées : une demande sans position")
+        void sansPosition() {
+            Demande demande = demande(StatutDemande.OUVERTE).toBuilder().latitude(null).longitude(null).build();
+
+            assertThat(demande.getLatitude()).isNull();
+            assertThat(demande.getLongitude()).isNull();
+        }
+
+        @ParameterizedTest(name = "({0}, {1})")
+        @CsvSource({"5.35, -3.98", "90, 180", "-90, -180", "0, 0"})
+        @DisplayName("les deux coordonnées d'un point de la Terre, bornes comprises : gardées telles quelles")
+        void positionValide(double latitude, double longitude) {
+            Demande demande = demande(StatutDemande.OUVERTE).toBuilder().latitude(latitude).longitude(longitude).build();
+
+            assertThat(demande.getLatitude()).isEqualTo(latitude);
+            assertThat(demande.getLongitude()).isEqualTo(longitude);
+        }
+
+        @Test
+        @DisplayName("une coordonnée seule : aucune demande ne se construit (400 COORDONNEES_INVALIDES)")
+        void coordonneeSeule() {
+            assertThatThrownBy(() -> demande(StatutDemande.OUVERTE).toBuilder().longitude(null).build())
+                .isInstanceOf(CoordonneesInvalidesException.class)
+                .hasMessage("Coordonnées incomplètes : la latitude et la longitude vont ensemble");
+            assertThatThrownBy(() -> demande(StatutDemande.OUVERTE).toBuilder().latitude(null).build())
+                .isInstanceOf(CoordonneesInvalidesException.class);
+        }
+
+        @ParameterizedTest(name = "({0}, {1})")
+        @CsvSource({
+            "90.000001, 0", "-90.000001, 0", "1000, 0", "NaN, 0", "Infinity, 0", "-Infinity, 0",
+            "0, 180.000001", "0, -180.000001", "0, NaN", "0, Infinity",
+        })
+        @DisplayName("hors bornes ou non finie : aucune demande ne se construit (400 COORDONNEES_INVALIDES)")
+        void positionInvalide(double latitude, double longitude) {
+            Demande.Builder invalide = demande(StatutDemande.OUVERTE).toBuilder().latitude(latitude).longitude(longitude);
+
+            assertThatThrownBy(invalide::build)
+                .isInstanceOf(CoordonneesInvalidesException.class)
+                .satisfies(e -> assertThat(((CoordonneesInvalidesException) e).getCode()).isEqualTo(CodeRefus.COORDONNEES_INVALIDES));
         }
     }
 
