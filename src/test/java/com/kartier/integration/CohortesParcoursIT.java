@@ -238,8 +238,8 @@ class CohortesParcoursIT extends AvecPostgresReel {
             inscrits += cohorte.get("ensemble").get("inscrits").asLong();
         }
         assertThat(inscrits).isEqualTo(40);
-        assertThat(statistiques.getPrepareStatementCount()).as("instructions préparées").isEqualTo(2);
-        assertThat(statistiques.getQueryExecutionCount()).as("requêtes exécutées (le relevé)").isEqualTo(1);
+        assertThat(statistiques.getPrepareStatementCount()).as("instructions préparées (vérification de session (#29) + administrateur + relevé)").isEqualTo(3);
+        assertThat(statistiques.getQueryExecutionCount()).as("requêtes exécutées (état du compte, #29, + le relevé)").isEqualTo(2);
         assertThat(statistiques.getEntityLoadCount()).as("entités chargées (l'administrateur)").isEqualTo(1);
     }
 
@@ -256,14 +256,14 @@ class CohortesParcoursIT extends AvecPostgresReel {
         String calculeLe = premiere.get("calculeLe").asText();
         assertThat(premiere.get("cohortes").get(0).get("ensemble").get("inscrits").asLong()).isEqualTo(1);
         assertThat(LocalDateTime.parse(premiere.get("valableJusqua").asText())).isEqualTo(LocalDateTime.parse(calculeLe).plusHours(1));
-        assertThat(statistiques.getPrepareStatementCount()).as("calcul : administrateur + relevé").isEqualTo(2);
+        assertThat(statistiques.getPrepareStatementCount()).as("calcul : vérification de session (#29) + administrateur + relevé").isEqualTo(3);
 
         inscritEn(UserRole.CLIENT, true, LocalDateTime.of(2003, 1, 20, 9, 0));
         statistiques.clear();
         JsonNode servie = lire(cohortes(admin, YearMonth.of(2003, 1), YearMonth.of(2003, 2)).andExpect(status().isOk()));
         assertThat(servie.get("calculeLe").asText()).isEqualTo(calculeLe);
         assertThat(servie.get("cohortes").get(0).get("ensemble").get("inscrits").asLong()).as("calcul servi tel quel").isEqualTo(1);
-        assertThat(statistiques.getPrepareStatementCount()).as("lecture servie : l'administrateur seulement").isEqualTo(1);
+        assertThat(statistiques.getPrepareStatementCount()).as("lecture servie : vérification de session (#29) + administrateur").isEqualTo(2);
 
         JsonNode janvier = lire(cohortes(admin, YearMonth.of(2003, 1), YearMonth.of(2003, 1)).andExpect(status().isOk()));
         assertThat(janvier.get("cohortes").get(0).get("ensemble").get("inscrits").asLong()).as("autre plage : sa propre entrée")
@@ -277,7 +277,7 @@ class CohortesParcoursIT extends AvecPostgresReel {
         JsonNode recalculee = lire(cohortes(admin, YearMonth.of(2003, 1), YearMonth.of(2003, 2)).andExpect(status().isOk()));
         assertThat(LocalDateTime.parse(recalculee.get("calculeLe").asText())).isAfterOrEqualTo(LocalDateTime.parse(calculeLe).plusHours(1));
         assertThat(recalculee.get("cohortes").get(0).get("ensemble").get("inscrits").asLong()).isEqualTo(2);
-        assertThat(statistiques.getPrepareStatementCount()).isEqualTo(2);
+        assertThat(statistiques.getPrepareStatementCount()).as("recalcul : vérification de session (#29) + administrateur + relevé").isEqualTo(3);
     }
 
     @Test
@@ -287,8 +287,9 @@ class CohortesParcoursIT extends AvecPostgresReel {
         envoyer(get(URL), acteur(UserRole.CLIENT, true)).andExpect(status().isForbidden());
         envoyer(get(URL), acteur(UserRole.PRESTATAIRE, true)).andExpect(status().isForbidden());
         mvc.perform(get(URL)).andExpect(status().isForbidden());
+        // Administrateur désactivé : son jeton est refusé dès le filtre depuis #29.
         envoyer(get(URL), acteur(UserRole.ADMIN, false)).andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.message").value("Réservé aux administrateurs"));
+            .andExpect(jsonPath("$.code").value("COMPTE_DESACTIVE"));
 
         YearMonth moisCourant = YearMonth.now(horloge);
         envoyer(get(URL).param("depuis", "2026-1"), admin).andExpect(status().isBadRequest())

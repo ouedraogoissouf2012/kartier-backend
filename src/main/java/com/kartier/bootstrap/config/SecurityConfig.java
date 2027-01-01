@@ -1,8 +1,9 @@
 package com.kartier.bootstrap.config;
 
 import com.kartier.infrastructure.security.JwtAuthenticationFilter;
+import com.kartier.infrastructure.security.PointEntreeAuthentification;
 import com.kartier.web.config.IdentifiantCorrelation;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -17,6 +18,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.util.List;
 
@@ -25,10 +27,16 @@ import static com.kartier.web.pagination.PaginationHttp.ENTETE_CURSEUR_SUIVANT;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@RequiredArgsConstructor
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final HandlerExceptionResolver resolveurErreurs;
+
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
+                          @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolveurErreurs) {
+        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.resolveurErreurs = resolveurErreurs;
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -46,6 +54,8 @@ public class SecurityConfig {
                 ).permitAll()
                 .anyRequest().authenticated()
             )
+            // #29 : un jeton refusé par son compte (désactivé, révoqué) reçoit ce refus sur un endpoint protégé.
+            .exceptionHandling(erreurs -> erreurs.authenticationEntryPoint(new PointEntreeAuthentification(resolveurErreurs)))
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
             .build();
     }

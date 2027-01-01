@@ -5,6 +5,8 @@ import com.kartier.application.fake.InMemoryUserStore;
 import com.kartier.application.fake.Utilisateurs;
 import com.kartier.application.port.in.LoginUserUseCase.Command;
 import com.kartier.application.port.in.LoginUserUseCase.Result;
+import com.kartier.domain.exception.CodeRefus;
+import com.kartier.domain.exception.CompteDesactiveException;
 import com.kartier.domain.exception.InvalidCredentialsException;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
@@ -20,8 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * La révocation des jetons déjà émis pour un compte désactivé relève de #29 ; la limitation des
- * tentatives, de #35. Ici : seule la décision de connexion.
+ * Décision de connexion. La révocation des jetons déjà émis relève de {@code VerifierSessionService} (#29) ; la limitation
+ * des tentatives, de #35.
  */
 class LoginUserServiceTest {
 
@@ -56,6 +58,17 @@ class LoginUserServiceTest {
     }
 
     @Test
+    @DisplayName("le jeton est émis pour le compte tel qu'il est en base, avec sa version des jetons (#29)")
+    void jetonDeLaVersionCourante() {
+        User reactive = Utilisateurs.prestataire(ID).basculerActivation().basculerActivation();
+        users.existe(reactive);
+
+        service.execute(new Command("yao@example.test", "secret123"));
+
+        assertThat(jetonsEmisPour).singleElement().extracting(User::getVersionJetons).isEqualTo(reactive.getVersionJetons());
+    }
+
+    @Test
     @DisplayName("email inconnu : identifiants refusés, aucun jeton émis")
     void emailInconnu() {
         users.existe(Utilisateurs.prestataire(ID));
@@ -76,12 +89,24 @@ class LoginUserServiceTest {
     }
 
     @Test
-    @DisplayName("compte désactivé, même avec le bon mot de passe : refusé avec la même erreur, aucun jeton émis")
+    @DisplayName("compte désactivé, bon mot de passe : refus explicite COMPTE_DESACTIVE (403, #29), aucun jeton émis")
     void compteDesactive() {
         users.existe(Utilisateurs.prestataire(ID).toBuilder().actif(false).build());
 
         assertThatThrownBy(() -> service.execute(new Command("yao@example.test", "secret123")))
-            .isInstanceOf(InvalidCredentialsException.class);
+            .isExactlyInstanceOf(CompteDesactiveException.class)
+            .hasMessage("Compte désactivé")
+            .extracting("code").isEqualTo(CodeRefus.COMPTE_DESACTIVE);
+        assertThat(jetonsEmisPour).isEmpty();
+    }
+
+    @Test
+    @DisplayName("compte désactivé, mauvais mot de passe : identifiants refusés, rien n'est appris de l'état du compte")
+    void compteDesactiveMauvaisMotDePasse() {
+        users.existe(Utilisateurs.prestataire(ID).toBuilder().actif(false).build());
+
+        assertThatThrownBy(() -> service.execute(new Command("yao@example.test", "mauvais")))
+            .isExactlyInstanceOf(InvalidCredentialsException.class);
         assertThat(jetonsEmisPour).isEmpty();
     }
 }

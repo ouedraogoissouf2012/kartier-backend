@@ -138,7 +138,8 @@ class SurgePricingParcoursIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("une seule requête SQL par lecture, quel que soit le nombre de demandes et de prestataires")
+    @DisplayName("une seule requête SQL de calcul par lecture (plus la vérification de session, #29), quel que soit le nombre de "
+        + "demandes et de prestataires")
     void uneSeuleRequete() throws Exception {
         for (int i = 0; i < 12; i++) {
             creerDemande(null);
@@ -152,8 +153,9 @@ class SurgePricingParcoursIT extends AvecPostgresReel {
             .andExpect(jsonPath("$.prestatairesDisponibles").value(1))
             .andExpect(jsonPath("$.multiplicateur").value(2.00));
 
-        assertThat(statistiques.getPrepareStatementCount()).as("requêtes préparées").isEqualTo(1);
-        assertThat(statistiques.getQueryExecutionCount()).as("requêtes exécutées").isEqualTo(1);
+        assertThat(statistiques.getPrepareStatementCount()).as("requêtes préparées (vérification de session, #29, + tension)")
+            .isEqualTo(2);
+        assertThat(statistiques.getQueryExecutionCount()).as("requêtes exécutées (état du compte, #29, + tension)").isEqualTo(2);
         assertThat(statistiques.getEntityLoadCount()).as("entités chargées").isZero();
     }
 

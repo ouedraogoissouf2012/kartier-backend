@@ -42,7 +42,7 @@ import com.kartier.domain.model.kyc.TypeDocumentKyc;
 import com.kartier.domain.model.pagination.Curseur;
 import com.kartier.domain.model.pagination.Pagination;
 import com.kartier.domain.model.pagination.Tranche;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import com.kartier.web.pagination.PaginationHttp;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -140,7 +140,7 @@ class ListesPagineesControllerTest {
     @MockBean private ProposerDevisUseCase proposerDevis;
     @MockBean private AccepterDevisUseCase accepterDevis;
     @MockBean private RefuserDevisUseCase refuserDevis;
-    @MockBean private JwtAdapter jwtAdapter;
+    @MockBean private AuthentificationParJeton authentificationParJeton;
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(Liste.class)

@@ -21,7 +21,9 @@ import com.kartier.domain.exception.DocumentKycInvalideException;
 import com.kartier.domain.exception.DocumentKycTropVolumineuxException;
 import com.kartier.domain.exception.DossierKycIntrouvableException;
 import com.kartier.domain.exception.EvaluationInvalideException;
+import com.kartier.domain.exception.CompteDesactiveException;
 import com.kartier.domain.exception.InvalidCredentialsException;
+import com.kartier.domain.exception.SessionRevoqueeException;
 import com.kartier.domain.exception.LitigeIntrouvableException;
 import com.kartier.domain.exception.LitigeInvalideException;
 import com.kartier.domain.exception.MessageVocalIntrouvableException;
@@ -43,7 +45,7 @@ import com.kartier.domain.exception.UtilisateurIntrouvableException;
 import com.kartier.domain.model.CategorieService;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.model.UserRole;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.DisplayName;
@@ -128,7 +130,7 @@ class GlobalExceptionHandlerTest {
     private Lanceur lanceur;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     /** Ce que le contrôleur de test exécute : chaque test y place l'exception à lever. */
     interface Lanceur {
@@ -212,6 +214,8 @@ class GlobalExceptionHandlerTest {
                 "Quartier inconnu : choisissez un quartier de la liste"),
             // 401
             Arguments.of(new InvalidCredentialsException(), 401, "IDENTIFIANTS_INVALIDES", "Email ou mot de passe incorrect"),
+            Arguments.of(new SessionRevoqueeException(), 401, "SESSION_REVOQUEE", "Session révoquée : veuillez vous reconnecter"),
+            Arguments.of(new CompteDesactiveException(), 403, "COMPTE_DESACTIVE", "Compte désactivé"),
             // 403 : accès refusé
             Arguments.of(AccesDemandeRefuseException.demandeInaccessible(), 403, "ACCES_REFUSE", "Demande inaccessible"),
             Arguments.of(AccesDemandeRefuseException.compteDesactive(), 403, "COMPTE_DESACTIVE", "Compte désactivé"),
@@ -265,6 +269,18 @@ class GlobalExceptionHandlerTest {
         JsonNode corps = erreur(lever(), statut, code);
 
         assertThat(corps.get("message").asText()).isEqualTo(message);
+    }
+
+    @Test
+    @WithMockUser(username = UTILISATEUR)
+    @DisplayName("jeton révoqué (#29) : 401 avec le défi Bearer invalid_token (RFC 6750) ; identifiants refusés : 401 sans défi")
+    void defiDuJetonRevoque() throws Exception {
+        doThrow(new SessionRevoqueeException()).when(lanceur).lancer();
+        erreur(lever().andExpect(header().string("WWW-Authenticate", "Bearer error=\"invalid_token\"")), 401,
+            "SESSION_REVOQUEE");
+
+        doThrow(new InvalidCredentialsException()).when(lanceur).lancer();
+        erreur(lever().andExpect(header().doesNotExist("WWW-Authenticate")), 401, "IDENTIFIANTS_INVALIDES");
     }
 
     @Test

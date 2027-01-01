@@ -18,7 +18,7 @@
    | Famille (`domain.exception`) | Statut | Exemples de codes |
    |---|---|---|
    | `SaisieInvalideException` | 400 | `DEVIS_INVALIDE`, `PERIODE_INVALIDE`, `QUARTIER_INCONNU` |
-   | `InvalidCredentialsException` | 401 | `IDENTIFIANTS_INVALIDES` |
+   | `AuthentificationRefuseeException` (#29, ADR 0010) | 401 | `IDENTIFIANTS_INVALIDES`, `SESSION_REVOQUEE` |
    | `AccesRefuseException` | 403 | `ACCES_REFUSE`, `COMPTE_DESACTIVE` |
    | `RessourceIntrouvableException` | 404 | `UTILISATEUR_INTROUVABLE`, `SEQUESTRE_INTROUVABLE` |
    | `ConflitException` | 409 | `TRANSITION_STATUT_INVALIDE`, `LITIGE_EN_COURS`, `MODIFICATION_CONCURRENTE` |
@@ -41,7 +41,7 @@
    Le type de contenu est fixé à `application/json` même si l'en-tête `Accept` l'exclut : sinon l'écriture du corps
    échouait, Spring renvoyait vers `/error`, que la sécurité refuse à une requête qui n'y porte plus de jeton, et le client
    recevait un 403 vide (mesuré sur `main` : `Accept: application/xml` → 403 au lieu de 406).
-5. **Codes stables.** `CodeRefus` (domaine, 54 codes) et `CodeErreurHttp` (couche HTTP, 14 codes) n'ont aucun nom commun ;
+5. **Codes stables.** `CodeRefus` (domaine, 55 codes depuis #29) et `CodeErreurHttp` (couche HTTP, 14 codes) n'ont aucun nom commun ;
    l'OpenAPI publie leur réunion dans l'énumération du champ `code` (`DocumentationCodesErreur`, tirée des énumérations).
    Un code ne se renomme pas et ne change pas de sens ; en ajouter un n'est pas une rupture : un client traite un code
    inconnu selon le statut HTTP. Un code par motif de conflit (les clients y réagissent), un par ressource introuvable,
