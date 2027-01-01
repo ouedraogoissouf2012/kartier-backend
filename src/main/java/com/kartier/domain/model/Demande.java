@@ -1,12 +1,19 @@
 package com.kartier.domain.model;
 
 import com.kartier.domain.exception.AccesDemandeRefuseException;
+import com.kartier.domain.exception.CoordonneesInvalidesException;
 import com.kartier.domain.exception.TransitionStatutInvalideException;
+import com.kartier.domain.vo.GeoLocation;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Demande de service d'un client, adressée ou non à un prestataire. Sa position, facultative, est toujours celle d'un
+ * point de la Terre : les deux coordonnées ou aucune (#33, {@link GeoLocation#facultative}). Aucune instance ne peut
+ * exister autrement : {@link Builder#build()} le contrôle, à la création comme à chaque nouvelle version.
+ */
 public class Demande {
 
     private UUID id;
@@ -118,6 +125,13 @@ public class Demande {
         public Builder createdAt(LocalDateTime t)        { d.createdAt = t; return this; }
         public Builder updatedAt(LocalDateTime t)        { d.updatedAt = t; return this; }
 
-        public Demande build() { return d; }
+        /**
+         * @throws CoordonneesInvalidesException si une seule coordonnée est renseignée, ou si elles ne désignent aucun
+         *                                       point de la Terre (hors bornes, non finies)
+         */
+        public Demande build() {
+            GeoLocation.facultative(d.latitude, d.longitude);
+            return d;
+        }
     }
 }

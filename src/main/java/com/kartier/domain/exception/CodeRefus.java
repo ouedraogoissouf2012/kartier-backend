@@ -123,6 +123,8 @@ public enum CodeRefus {
     COORDONNEES_INVALIDES,
     /** Rayon de recherche inutilisable. */
     RAYON_RECHERCHE_INVALIDE,
+    /** Tarif d'un service qui n'est pas un nombre entier de francs CFA dans les bornes acceptées (#33). */
+    TARIF_INVALIDE,
     /** Période hors des valeurs acceptées. */
     PERIODE_INVALIDE,
     /** Plage de cohortes refusée. */

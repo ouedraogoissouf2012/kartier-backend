@@ -20,7 +20,7 @@ public interface ComputeMatchingScoreUseCase {
      * @param clientId  l'utilisateur qui cherche : l'historique est le sien
      * @param latitude  point de recherche
      * @param longitude point de recherche
-     * @param rayonKm   rayon ; nul ou négatif : 5 km
+     * @param rayonKm   rayon, dans ]0, 50] km (#33)
      * @param categorie {@code null} : toutes catégories
      */
     record Query(UUID clientId, double latitude, double longitude, double rayonKm, CategorieService categorie) {}
@@ -28,7 +28,7 @@ public interface ComputeMatchingScoreUseCase {
     /**
      * @return au plus {@value ClassementMatching#RESULTATS_MAX} services, les mieux notés d'abord
      * @throws CoordonneesInvalidesException   si le point n'existe pas (latitude ou longitude hors bornes, non finie)
-     * @throws RayonRechercheInvalideException si le rayon n'est pas fini
+     * @throws RayonRechercheInvalideException si le rayon est nul, négatif, au-delà de 50 km ou non fini
      */
     List<ServiceClasse> execute(Query query);
 }

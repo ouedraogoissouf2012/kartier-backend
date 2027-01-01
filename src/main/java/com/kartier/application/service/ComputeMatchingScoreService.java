@@ -86,7 +86,7 @@ public class ComputeMatchingScoreService implements ComputeMatchingScoreUseCase 
     public List<ServiceClasse> execute(Query query) {
         Objects.requireNonNull(query.clientId(), "clientId");
         GeoLocation position = new GeoLocation(query.latitude(), query.longitude());
-        RayonRecherche rayon = RayonRecherche.demande(query.rayonKm());
+        RayonRecherche rayon = new RayonRecherche(query.rayonKm());
 
         List<ServiceOffert> candidats = loadServicePort.findCandidats(position, rayon, query.categorie(), CANDIDATS_MAX);
         if (candidats.isEmpty()) {
