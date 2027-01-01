@@ -61,6 +61,8 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
     private static final LocalDateTime CREE_LE = LocalDateTime.of(2026, 1, 10, 9, 0, 0, 123_456_000);
     private static final LocalDateTime MODIFIE_LE = LocalDateTime.of(2026, 6, 1, 9, 0, 0, 654_321_000);
     private static final String MOT_DE_PASSE_ADMIN = "Phrase-de-passe-du-test-26";
+    /** Version des jetons de départ, différente du défaut de la table (0) : une remise à zéro ne passe pas inaperçue. */
+    private static final int VERSION_DEPART = 5;
 
     @DynamicPropertySource
     static void secretJwt(DynamicPropertyRegistry proprietes) {
@@ -99,7 +101,7 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
     }
 
     @ParameterizedTest(name = "actif={0}, vérifié={1}")
-    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    @CsvSource({"true, true", "true, false"})
     @DisplayName("PUT /users/me : seuls nom, téléphone, photo, quartier (et updated_at) changent en base")
     void modifierLeProfil(boolean actif, boolean verifie) throws Exception {
         UUID id = compte(UserRole.PRESTATAIRE, actif, verifie);
@@ -121,6 +123,20 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
         assertThat(apres.get("actif")).isEqualTo(actif);
         assertThat(apres.get("verifie")).isEqualTo(verifie);
         assertThat(horodatage(apres, "updated_at")).isAfter(MODIFIE_LE);
+    }
+
+    @ParameterizedTest(name = "vérifié={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("PUT /users/me d'un compte désactivé : refusé (403 COMPTE_DESACTIVE, #29), la ligne est strictement identique")
+    void modifierLeProfilDUnCompteDesactive(boolean verifie) throws Exception {
+        UUID id = compte(UserRole.PRESTATAIRE, false, verifie);
+        Map<String, Object> avant = ligne(id);
+
+        modifierProfil(id, "{\"nom\": \"Yao Kouassi-Bamba\"}")
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("COMPTE_DESACTIVE"));
+
+        assertThat(colonnesModifiees(avant, ligne(id))).isEmpty();
     }
 
     @Test
@@ -147,7 +163,8 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
 
     @ParameterizedTest(name = "{0}, vérifié={1}")
     @CsvSource({"PRESTATAIRE, true", "PRESTATAIRE, false", "CLIENT, true", "CLIENT, false"})
-    @DisplayName("toggle-actif : seule l'activation (et updated_at) change ; deux bascules rendent la ligne d'origine")
+    @DisplayName("toggle-actif : seules l'activation et la version des jetons (et updated_at) changent ; deux bascules rendent "
+        + "la ligne d'origine, version des jetons avancée de deux (#29)")
     void basculerLActivation(UserRole role, boolean verifie) throws Exception {
         UUID id = compte(role, true, verifie);
         Map<String, Object> avant = ligne(id);
@@ -158,13 +175,15 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
             .andExpect(jsonPath("$.createdAt").value("2026-01-10T09:00:00.123456"));
 
         Map<String, Object> desactive = ligne(id);
-        assertThat(colonnesModifiees(avant, desactive)).containsExactlyInAnyOrder("actif", "updated_at");
+        assertThat(colonnesModifiees(avant, desactive)).containsExactlyInAnyOrder("actif", "version_jetons", "updated_at");
         assertThat(desactive.get("actif")).isEqualTo(false);
+        assertThat(desactive.get("version_jetons")).isEqualTo(VERSION_DEPART + 1);
         assertThat(horodatage(desactive, "updated_at")).isAfter(MODIFIE_LE);
 
         basculer(id, "toggle-actif").andExpect(status().isOk()).andExpect(jsonPath("$.actif").value(true));
 
-        assertThat(colonnesModifiees(avant, ligne(id))).containsExactly("updated_at");
+        assertThat(colonnesModifiees(avant, ligne(id))).containsExactly("updated_at", "version_jetons");
+        assertThat(ligne(id).get("version_jetons")).isEqualTo(VERSION_DEPART + 2);
     }
 
     @Test
@@ -203,7 +222,8 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
 
     @ParameterizedTest(name = "vérifié={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("amorçage d'un administrateur verrouillé : seuls l'activation et le mot de passe (et updated_at) changent")
+    @DisplayName("amorçage d'un administrateur verrouillé : seuls l'activation, le mot de passe et la version des jetons (et "
+        + "updated_at) changent")
     void reactiverUnAdministrateurVerrouille(boolean verifie) {
         UUID id = compte(UserRole.ADMIN, false, verifie);
         String email = (String) ligne(id).get("email");
@@ -213,8 +233,9 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
             .isEqualTo(AmorcerAdministrateurUseCase.Resultat.REACTIVE);
 
         Map<String, Object> apres = ligne(id);
-        assertThat(colonnesModifiees(avant, apres)).containsExactlyInAnyOrder("actif", "password", "updated_at");
+        assertThat(colonnesModifiees(avant, apres)).containsExactlyInAnyOrder("actif", "password", "version_jetons", "updated_at");
         assertThat(apres.get("actif")).isEqualTo(true);
+        assertThat(apres.get("version_jetons")).as("jetons émis avec l'ancien mot de passe révoqués").isEqualTo(VERSION_DEPART + 1);
         assertThat(encodeur.matches(MOT_DE_PASSE_ADMIN, (String) apres.get("password"))).isTrue();
     }
 
@@ -282,10 +303,10 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO users (id, nom, email, telephone, password, role, photo_url, quartier_id, actif, verifie,
-                                   created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                   version_jetons, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             id, "Compte " + role, id + "@example.test", "0700000026", "!aucune-connexion", role.name(),
-            "https://cdn.example.test/" + id + ".jpg", quartier, actif, verifie,
+            "https://cdn.example.test/" + id + ".jpg", quartier, actif, verifie, VERSION_DEPART,
             Timestamp.valueOf(CREE_LE), Timestamp.valueOf(MODIFIE_LE));
         return id;
     }
@@ -304,6 +325,7 @@ class EcrituresUtilisateurParcoursIT extends AvecPostgresReel {
             .id(id)
             .email((String) compte.get("email"))
             .role(UserRole.valueOf((String) compte.get("role")))
+            .versionJetons((Integer) compte.get("version_jetons"))
             .build());
     }
 }
