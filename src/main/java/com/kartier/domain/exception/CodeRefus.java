@@ -129,6 +129,11 @@ public enum CodeRefus {
     PLAGE_COHORTES_INVALIDE,
     /** Le quartier désigné dans la saisie n'existe pas. */
     QUARTIER_INCONNU,
+    /**
+     * Lecture d'une liste refusée (#32, ADR 0013) : taille de page hors bornes, curseur illisible, ou ancien numéro de page
+     * qui n'est plus pris en charge. Reprendre la lecture sans curseur.
+     */
+    PAGINATION_INVALIDE,
 
     // --- Taille, fréquence, authentification ---------------------------------------------------------------------------
 

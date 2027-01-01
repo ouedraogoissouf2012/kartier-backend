@@ -6,6 +6,7 @@ import com.kartier.application.port.out.GenerateTokenPort;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
 import com.kartier.support.AvecPostgresReel;
+import com.kartier.support.PagesHttp;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,10 +106,9 @@ class AdministrationParcoursIT extends AvecPostgresReel {
         Acteur prestataireVerifie = acteur(UserRole.PRESTATAIRE, true, true);
         Acteur clientDesactive = acteur(UserRole.CLIENT, false, false);
 
-        MvcResult resultat = executer(get("/api/v1/admin/users"), admin.jeton());
-        String corps = resultat.getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(resultat.getResponse().getStatus()).as("statut (corps : %s)", corps).isEqualTo(200);
-        List<JsonNode> comptes = StreamSupport.stream(json.readTree(corps).spliterator(), false).toList();
+        // Liste paginée depuis #32 : lue en entier, page après page (chaque page en 200).
+        List<JsonNode> comptes = PagesHttp.toutes(mvc, json, "/api/v1/admin/users", admin.jeton());
+        String corps = json.writeValueAsString(comptes);
 
         assertThat(comptes).hasSize(jdbc.queryForObject("SELECT count(*) FROM users", Integer.class));
         assertThat(comptes).allSatisfy(compte -> assertThat(champs(compte)).containsExactlyInAnyOrder(

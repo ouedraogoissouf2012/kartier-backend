@@ -6,6 +6,10 @@ import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.SaveUserPort;
 import com.kartier.domain.model.EtatCompte;
 import com.kartier.domain.model.User;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
+import com.kartier.infrastructure.persistence.entity.UserEntity;
 import com.kartier.infrastructure.persistence.mapper.UserPersistenceMapper;
 import com.kartier.infrastructure.persistence.repository.UserJpaRepository;
 import lombok.RequiredArgsConstructor;
@@ -55,9 +59,10 @@ public class UserPersistenceAdapter implements SaveUserPort, LoadUserPort, LoadA
     }
 
     @Override
-    public List<User> findAll() {
-        return repository.findAll().stream()
-            .map(mapper::toDomain)
-            .toList();
+    public Tranche<User> findAll(Pagination pagination) {
+        List<UserEntity> lus = pagination.curseur()
+            .map(apres -> repository.findPlusRecentsApres(apres.date(), apres.id(), Tranches.limite(pagination)))
+            .orElseGet(() -> repository.findPlusRecents(Tranches.limite(pagination)));
+        return Tranches.de(lus, pagination, lu -> new Curseur(lu.getCreatedAt(), lu.getId()), mapper::toDomain);
     }
 }

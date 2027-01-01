@@ -3,6 +3,7 @@ package com.kartier.infrastructure.persistence.repository;
 import com.kartier.domain.model.kyc.StatutKyc;
 import com.kartier.domain.model.kyc.TypeDocumentKyc;
 import com.kartier.infrastructure.persistence.entity.DossierKycEntity;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,8 +15,22 @@ import java.util.UUID;
 
 public interface DossierKycJpaRepository extends JpaRepository<DossierKycEntity, UUID> {
 
-    /** Le plus ancien soumis d'abord ; l'identifiant départage deux dossiers de même date, pour un ordre stable. */
-    List<DossierKycEntity> findByStatutOrderBySoumisLeAscPrestataireIdAsc(StatutKyc statut);
+    /**
+     * Première page de la file d'un statut : le plus ancien soumis d'abord ; l'identifiant départage deux dossiers de même
+     * date, pour un ordre total (#32, ADR 0013). Servie par {@code idx_kyc_dossiers_statut} (V15).
+     */
+    @Query("SELECT k FROM DossierKycEntity k WHERE k.statut = :statut ORDER BY k.soumisLe ASC, k.prestataireId ASC")
+    List<DossierKycEntity> findFile(@Param("statut") StatutKyc statut, Limit limite);
+
+    /** Page suivante de {@link #findFile} : les dossiers strictement après la position (date, identifiant). */
+    @Query("""
+        SELECT k FROM DossierKycEntity k
+        WHERE k.statut = :statut
+          AND k.soumisLe >= :date AND (k.soumisLe > :date OR (k.soumisLe = :date AND k.prestataireId > :id))
+        ORDER BY k.soumisLe ASC, k.prestataireId ASC
+        """)
+    List<DossierKycEntity> findFileApres(@Param("statut") StatutKyc statut, @Param("date") LocalDateTime date,
+                                         @Param("id") UUID id, Limit limite);
 
     /**
      * Transition atomique : n'écrit que si le dossier a encore, en base, le statut et la clé lus par le use case.

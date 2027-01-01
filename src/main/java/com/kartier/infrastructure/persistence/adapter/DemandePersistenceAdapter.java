@@ -4,6 +4,9 @@ import com.kartier.application.port.out.LoadDemandePort;
 import com.kartier.application.port.out.LockDemandePort;
 import com.kartier.application.port.out.SaveDemandePort;
 import com.kartier.domain.model.Demande;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.persistence.entity.DemandeEntity;
 import com.kartier.infrastructure.persistence.repository.DemandeAvecNoms;
 import com.kartier.infrastructure.persistence.repository.DemandeJpaRepository;
@@ -58,15 +61,26 @@ public class DemandePersistenceAdapter implements SaveDemandePort, LoadDemandePo
     }
 
     @Override
-    public List<Demande> findByClientId(UUID clientId) {
-        return demandeRepository.findAvecNomsByClientId(clientId)
-            .stream().map(DemandePersistenceAdapter::toDomain).toList();
+    public Tranche<Demande> findByClientId(UUID clientId, Pagination pagination) {
+        List<DemandeAvecNoms> lues = pagination.curseur()
+            .map(apres -> demandeRepository.findAvecNomsByClientIdApres(clientId, apres.date(), apres.id(),
+                Tranches.limite(pagination)))
+            .orElseGet(() -> demandeRepository.findAvecNomsByClientId(clientId, Tranches.limite(pagination)));
+        return Tranches.de(lues, pagination, DemandePersistenceAdapter::position, DemandePersistenceAdapter::toDomain);
     }
 
     @Override
-    public List<Demande> findByPrestataireId(UUID prestataireId) {
-        return demandeRepository.findAvecNomsByPrestataireId(prestataireId)
-            .stream().map(DemandePersistenceAdapter::toDomain).toList();
+    public Tranche<Demande> findByPrestataireId(UUID prestataireId, Pagination pagination) {
+        List<DemandeAvecNoms> lues = pagination.curseur()
+            .map(apres -> demandeRepository.findAvecNomsByPrestataireIdApres(prestataireId, apres.date(), apres.id(),
+                Tranches.limite(pagination)))
+            .orElseGet(() -> demandeRepository.findAvecNomsByPrestataireId(prestataireId, Tranches.limite(pagination)));
+        return Tranches.de(lues, pagination, DemandePersistenceAdapter::position, DemandePersistenceAdapter::toDomain);
+    }
+
+    /** Clé de tri des listes de demandes : date de création, puis identifiant. */
+    private static Curseur position(DemandeAvecNoms lue) {
+        return new Curseur(lue.demande().getCreatedAt(), lue.demande().getId());
     }
 
     private static Demande toDomain(DemandeAvecNoms lue) {

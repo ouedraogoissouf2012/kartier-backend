@@ -6,6 +6,7 @@ import com.kartier.application.port.out.GenerateTokenPort;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
 import com.kartier.support.AvecPostgresReel;
+import com.kartier.support.PagesHttp;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -53,7 +54,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>Les données sont insérées en JDBC (ce test mesure des lectures) ; la base est partagée avec les autres tests
  * d'intégration, si bien que les listes globales (utilisateurs, files d'examen des administrateurs) contiennent aussi leurs
- * données : seule la présence des éléments de ce test y est vérifiée.
+ * données. Depuis la pagination (#32), ces listes globales sont mesurées par pages <b>pleines</b> de N puis de 2N éléments
+ * ({@code taille}) : une page par défaut, bornée à 50, serait pleine aux deux mesures et masquerait une lecture élément par
+ * élément. La présence des éléments de ce test y est vérifiée en lisant toute la liste, page après page.
  */
 @SpringBootTest(properties = {
     "spring.jpa.properties.hibernate.generate_statistics=true",
@@ -326,14 +329,14 @@ class RequetesParListeParcoursIT extends AvecPostgresReel {
         };
 
         lot.run();
-        Mesure n = mesurer(admin, "/api/v1/admin/users");
+        Mesure n = mesurer(admin, "/api/v1/admin/users?taille=" + N);
         lot.run();
-        Mesure deuxN = mesurer(admin, "/api/v1/admin/users");
+        Mesure deuxN = mesurer(admin, "/api/v1/admin/users?taille=" + 2 * N);
 
         rapporter("GET /admin/users", n, deuxN);
-        assertThat(ids(deuxN.corps())).containsAll(inscrits);
-        assertThat(deuxN.corps().size() - n.corps().size()).isEqualTo(N);
-        assertThat(deuxN.instructions()).as("instructions avec N comptes de plus").isEqualTo(n.instructions());
+        assertThat(ids(n.corps())).as("les N inscriptions les plus récentes").containsExactlyInAnyOrderElementsOf(inscrits.subList(0, N));
+        assertThat(ids(deuxN.corps())).as("les 2N inscriptions les plus récentes").containsExactlyInAnyOrderElementsOf(inscrits);
+        assertThat(deuxN.instructions()).as("instructions avec une page de 2N comptes = de N").isEqualTo(n.instructions());
     }
 
     @Test
@@ -353,15 +356,16 @@ class RequetesParListeParcoursIT extends AvecPostgresReel {
         };
 
         lot.run();
-        Mesure n = mesurer(admin, "/api/v1/admin/kyc");
+        Mesure n = mesurer(admin, "/api/v1/admin/kyc?taille=" + N);
         lot.run();
-        Mesure deuxN = mesurer(admin, "/api/v1/admin/kyc");
+        Mesure deuxN = mesurer(admin, "/api/v1/admin/kyc?taille=" + 2 * N);
 
         rapporter("GET /admin/kyc", n, deuxN);
-        assertThat(StreamSupport.stream(deuxN.corps().spliterator(), false)
+        assertThat(n.corps()).hasSize(N);
+        assertThat(deuxN.corps()).hasSize(2 * N);
+        assertThat(PagesHttp.toutes(mvc, json, "/api/v1/admin/kyc", admin.jeton()).stream()
             .map(dossier -> dossier.get("prestataireId").asText()).toList()).containsAll(prestataires);
-        assertThat(deuxN.corps().size() - n.corps().size()).isEqualTo(N);
-        assertThat(deuxN.instructions()).as("instructions avec N dossiers de plus").isEqualTo(n.instructions());
+        assertThat(deuxN.instructions()).as("instructions avec une page de 2N dossiers = de N").isEqualTo(n.instructions());
     }
 
     @Test
@@ -386,14 +390,16 @@ class RequetesParListeParcoursIT extends AvecPostgresReel {
         };
 
         lot.run();
-        Mesure n = mesurer(admin, "/api/v1/admin/disputes");
+        Mesure n = mesurer(admin, "/api/v1/admin/disputes?taille=" + N);
         lot.run();
-        Mesure deuxN = mesurer(admin, "/api/v1/admin/disputes");
+        Mesure deuxN = mesurer(admin, "/api/v1/admin/disputes?taille=" + 2 * N);
 
         rapporter("GET /admin/disputes", n, deuxN);
-        assertThat(ids(deuxN.corps())).containsAll(litiges);
-        assertThat(deuxN.corps().size() - n.corps().size()).isEqualTo(N);
-        assertThat(deuxN.instructions()).as("instructions avec N litiges de plus").isEqualTo(n.instructions());
+        assertThat(n.corps()).hasSize(N);
+        assertThat(deuxN.corps()).hasSize(2 * N);
+        assertThat(PagesHttp.toutes(mvc, json, "/api/v1/admin/disputes", admin.jeton()))
+            .extracting(litige -> litige.get("id").asText()).containsAll(litiges);
+        assertThat(deuxN.instructions()).as("instructions avec une page de 2N litiges = de N").isEqualTo(n.instructions());
     }
 
     @Test

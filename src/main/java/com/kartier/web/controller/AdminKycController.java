@@ -4,10 +4,13 @@ import com.kartier.application.port.in.ConsulterDocumentKycUseCase;
 import com.kartier.application.port.in.DeciderKycUseCase;
 import com.kartier.application.port.in.ListerDossiersKycUseCase;
 import com.kartier.domain.model.kyc.DocumentKyc;
+import com.kartier.domain.model.pagination.Pagination;
 import com.kartier.web.dto.request.DecisionKycRequest;
 import com.kartier.web.dto.request.FiltreDossiersKyc;
 import com.kartier.web.dto.response.DossierKycResponse;
+import com.kartier.web.pagination.PaginationHttp;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -77,14 +80,20 @@ public class AdminKycController {
     }
 
     @GetMapping("/kyc")
-    @Operation(summary = "File d'examen : dossiers d'un statut (PENDING par défaut), le plus ancien soumis d'abord")
+    @Operation(summary = "File d'examen : dossiers d'un statut (PENDING par défaut), le plus ancien soumis d'abord, par pages "
+        + "(#32)", description = "Sans paramètre de pagination : les 50 premiers dossiers de la file. Page suivante : en-tête "
+        + "X-Curseur-Suivant.")
     public ResponseEntity<List<DossierKycResponse>> lister(
         @RequestParam(name = "statut", defaultValue = "PENDING") FiltreDossiersKyc statut,
+        @Parameter(description = PaginationHttp.DESCRIPTION_TAILLE)
+        @RequestParam(name = PaginationHttp.TAILLE, required = false) Integer taille,
+        @Parameter(description = PaginationHttp.DESCRIPTION_CURSEUR)
+        @RequestParam(name = PaginationHttp.CURSEUR, required = false) String curseur,
         Authentication auth
     ) {
-        return ResponseEntity.ok(listerDossiersKycUseCase
-            .execute(new ListerDossiersKycUseCase.Query(administrateur(auth), statut.versStatut()))
-            .stream().map(DossierKycResponse::from).toList());
+        return PaginationHttp.reponse(listerDossiersKycUseCase
+            .execute(new ListerDossiersKycUseCase.Query(administrateur(auth), statut.versStatut(), Pagination.de(taille, curseur)))
+            .map(DossierKycResponse::from));
     }
 
     private static UUID administrateur(Authentication auth) {

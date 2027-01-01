@@ -1,12 +1,14 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.fake.PagesEnMemoire.Sens;
 import com.kartier.application.port.out.ConversationPort;
 import com.kartier.application.port.out.LoadMessagePort;
 import com.kartier.domain.model.Conversation;
 import com.kartier.domain.model.Message;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,8 +19,8 @@ import java.util.UUID;
  * Implémentation en mémoire de {@link ConversationPort} et {@link LoadMessagePort} (substitut LSP de
  * {@code ConversationPersistenceAdapter}). Elle reproduit le contrat des requêtes réelles :
  * <ul>
- *   <li>conversations où l'utilisateur est client OU prestataire, les plus récentes d'abord ;</li>
- *   <li>messages d'une conversation du plus ancien au plus récent, paginés ;</li>
+ *   <li>conversations où l'utilisateur est client OU prestataire, les plus récentes d'abord, par pages (#32) ;</li>
+ *   <li>messages d'une conversation du plus récent au plus ancien, par pages (#32) ;</li>
  *   <li>conversation existante : même client et même prestataire, et même demande si une demande
  *       est précisée ({@code :demandeId IS NULL OR c.demandeId = :demandeId}) ; la requête réelle
  *       échoue si plusieurs conversations correspondent, ce substitut aussi ;</li>
@@ -49,21 +51,17 @@ public class InMemoryConversationStore implements ConversationPort, LoadMessageP
     }
 
     @Override
-    public List<Conversation> findByUserId(UUID userId) {
-        return conversations.stream()
+    public Tranche<Conversation> findByUserId(UUID userId, Pagination pagination) {
+        List<Conversation> siennes = conversations.stream()
             .filter(c -> userId.equals(c.getClientId()) || userId.equals(c.getPrestataireId()))
-            .sorted(Comparator.comparing(Conversation::getCreatedAt).reversed())
             .toList();
+        return PagesEnMemoire.page(siennes, Conversation::getCreatedAt, Conversation::getId, Sens.DECROISSANT, pagination);
     }
 
     @Override
-    public List<Message> findMessages(UUID conversationId, int page, int size) {
-        return messages.stream()
-            .filter(m -> conversationId.equals(m.getConversationId()))
-            .sorted(Comparator.comparing(Message::getCreatedAt))
-            .skip((long) page * size)
-            .limit(size)
-            .toList();
+    public Tranche<Message> findMessages(UUID conversationId, Pagination pagination) {
+        List<Message> siens = messages.stream().filter(m -> conversationId.equals(m.getConversationId())).toList();
+        return PagesEnMemoire.page(siens, Message::getCreatedAt, Message::getId, Sens.DECROISSANT, pagination);
     }
 
     @Override

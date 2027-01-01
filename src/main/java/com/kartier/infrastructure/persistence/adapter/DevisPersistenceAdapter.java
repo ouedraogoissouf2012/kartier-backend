@@ -5,6 +5,9 @@ import com.kartier.application.port.out.SaveDevisPort;
 import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.model.Devis;
 import com.kartier.domain.model.StatutDevis;
+import com.kartier.domain.model.pagination.Curseur;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.infrastructure.persistence.entity.DevisEntity;
 import com.kartier.infrastructure.persistence.repository.DevisJpaRepository;
 import lombok.RequiredArgsConstructor;
@@ -86,10 +89,12 @@ public class DevisPersistenceAdapter implements LoadDevisPort, SaveDevisPort {
     }
 
     @Override
-    public List<Devis> findByDemandeId(UUID demandeId) {
-        return repository.findByDemandeIdOrderByProposeLeDescIdDesc(demandeId).stream()
-            .map(DevisPersistenceAdapter::toDomain)
-            .toList();
+    public Tranche<Devis> findByDemandeId(UUID demandeId, Pagination pagination) {
+        List<DevisEntity> lus = pagination.curseur()
+            .map(apres -> repository.findHistoriqueApres(demandeId, apres.date(), apres.id(), Tranches.limite(pagination)))
+            .orElseGet(() -> repository.findHistorique(demandeId, Tranches.limite(pagination)));
+        return Tranches.de(lus, pagination, lu -> new Curseur(lu.getProposeLe(), lu.getId()),
+            DevisPersistenceAdapter::toDomain);
     }
 
     private static boolean estUneViolationDUnicite(Throwable erreur) {

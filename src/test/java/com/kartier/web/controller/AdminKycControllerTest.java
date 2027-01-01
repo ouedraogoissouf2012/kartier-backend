@@ -11,6 +11,8 @@ import com.kartier.domain.exception.DossierKycIntrouvableException;
 import com.kartier.domain.model.kyc.DocumentKyc;
 import com.kartier.domain.model.kyc.DossierKyc;
 import com.kartier.domain.model.kyc.StatutKyc;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.domain.model.kyc.TypeDocumentKyc;
 import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
@@ -253,7 +255,7 @@ class AdminKycControllerTest {
         @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
         @DisplayName("sans filtre : la file des dossiers PENDING, dans l'ordre du use case, sans clé")
         void fileParDefaut() throws Exception {
-            when(listerDossiersKycUseCase.execute(any())).thenReturn(List.of(enAttente()));
+            when(listerDossiersKycUseCase.execute(any())).thenReturn(Tranche.derniere(List.of(enAttente())));
 
             mvc.perform(get("/api/v1/admin/kyc"))
                 .andExpect(status().isOk())
@@ -262,18 +264,20 @@ class AdminKycControllerTest {
                 .andExpect(jsonPath("$[0].statut").value("PENDING"))
                 .andExpect(jsonPath("$[0].cleDocument").doesNotExist());
 
-            verify(listerDossiersKycUseCase).execute(new ListerDossiersKycUseCase.Query(ADMIN, StatutKyc.PENDING));
+            verify(listerDossiersKycUseCase).execute(new ListerDossiersKycUseCase.Query(ADMIN, StatutKyc.PENDING,
+                Pagination.premiere()));
         }
 
         @Test
         @WithMockUser(username = ADMINISTRATEUR, roles = "ADMIN")
         @DisplayName("filtre REJECTED : transmis au use case")
         void filtre() throws Exception {
-            when(listerDossiersKycUseCase.execute(any())).thenReturn(List.of());
+            when(listerDossiersKycUseCase.execute(any())).thenReturn(Tranche.derniere(List.of()));
 
             mvc.perform(get("/api/v1/admin/kyc").param("statut", "REJECTED")).andExpect(status().isOk());
 
-            verify(listerDossiersKycUseCase).execute(new ListerDossiersKycUseCase.Query(ADMIN, StatutKyc.REJECTED));
+            verify(listerDossiersKycUseCase).execute(new ListerDossiersKycUseCase.Query(ADMIN, StatutKyc.REJECTED,
+                Pagination.premiere()));
         }
 
         @ParameterizedTest(name = "statut {0}")

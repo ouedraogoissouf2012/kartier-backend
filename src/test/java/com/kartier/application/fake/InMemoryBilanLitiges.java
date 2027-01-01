@@ -42,7 +42,7 @@ public class InMemoryBilanLitiges implements LoadBilanLitigesPort, LoadBilanLiti
     public BilanLitiges loadPourPrestataire(UUID prestataireId, LocalDateTime clotureAuPlusTard) {
         long prestations = 0;
         long pertes = 0;
-        for (Demande demande : demandes.findByPrestataireId(prestataireId)) {
+        for (Demande demande : demandes.adresseesA(prestataireId)) {
             Optional<Litige> occupant = litiges.findByDemandeId(demande.getId()).stream()
                 .filter(l -> l.getStatut().occupeLaDemande())
                 .findFirst();

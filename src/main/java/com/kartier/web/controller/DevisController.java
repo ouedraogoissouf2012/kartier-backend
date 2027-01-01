@@ -5,9 +5,12 @@ import com.kartier.application.port.in.GetDevisDemandeUseCase;
 import com.kartier.application.port.in.ProposerDevisUseCase;
 import com.kartier.application.port.in.RefuserDevisUseCase;
 import com.kartier.domain.model.Devis;
+import com.kartier.domain.model.pagination.Pagination;
 import com.kartier.web.dto.request.ProposerDevisRequest;
 import com.kartier.web.dto.response.DevisResponse;
+import com.kartier.web.pagination.PaginationHttp;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -61,12 +65,20 @@ public class DevisController {
     }
 
     @GetMapping("/demandes/{demandeId}/devis")
-    @Operation(summary = "Historique des devis d'une demande, le plus récent d'abord (participants uniquement)")
-    public ResponseEntity<List<DevisResponse>> lister(@PathVariable UUID demandeId, Authentication auth) {
-        List<DevisResponse> devis = getDevisDemandeUseCase
-            .execute(new GetDevisDemandeUseCase.Query(demandeId, utilisateur(auth)))
-            .stream().map(DevisController::toResponse).toList();
-        return ResponseEntity.ok(devis);
+    @Operation(summary = "Historique des devis d'une demande, le plus récent d'abord (participants uniquement), par pages "
+        + "(#32)", description = "Sans paramètre de pagination : les 50 devis les plus récents, dont le devis actif s'il y en "
+        + "a un. Page suivante : en-tête X-Curseur-Suivant.")
+    public ResponseEntity<List<DevisResponse>> lister(
+        @PathVariable UUID demandeId,
+        @Parameter(description = PaginationHttp.DESCRIPTION_TAILLE)
+        @RequestParam(name = PaginationHttp.TAILLE, required = false) Integer taille,
+        @Parameter(description = PaginationHttp.DESCRIPTION_CURSEUR)
+        @RequestParam(name = PaginationHttp.CURSEUR, required = false) String curseur,
+        Authentication auth
+    ) {
+        return PaginationHttp.reponse(getDevisDemandeUseCase
+            .execute(new GetDevisDemandeUseCase.Query(demandeId, utilisateur(auth), Pagination.de(taille, curseur)))
+            .map(DevisController::toResponse));
     }
 
     @PutMapping("/devis/{devisId}/accepter")

@@ -9,6 +9,8 @@ import com.kartier.domain.exception.AccesDevisRefuseException;
 import com.kartier.domain.exception.ConflitDevisException;
 import com.kartier.domain.exception.DevisInvalideException;
 import com.kartier.domain.model.Devis;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 import com.kartier.domain.model.StatutDevis;
 import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
@@ -228,7 +230,7 @@ class DevisControllerTest {
         @DisplayName("200 avec l'historique dans l'ordre du use case ; le lecteur est l'utilisateur du jeton")
         void liste() throws Exception {
             Devis remplace = devis(StatutDevis.REMPLACE).toBuilder().id(AUTRE).clotureLe(PROPOSE_LE.plusHours(1)).build();
-            when(getDevisDemandeUseCase.execute(any())).thenReturn(List.of(devis(StatutDevis.PROPOSE), remplace));
+            when(getDevisDemandeUseCase.execute(any())).thenReturn(Tranche.derniere(List.of(devis(StatutDevis.PROPOSE), remplace)));
 
             mvc.perform(get("/api/v1/demandes/{id}/devis", DEMANDE))
                 .andExpect(status().isOk())
@@ -239,7 +241,7 @@ class DevisControllerTest {
                 .andExpect(jsonPath("$[1].statut").value("REMPLACE"))
                 .andExpect(jsonPath("$[1].clotureLe").value("2026-12-24T11:15:30"));
 
-            verify(getDevisDemandeUseCase).execute(new GetDevisDemandeUseCase.Query(DEMANDE, USER));
+            verify(getDevisDemandeUseCase).execute(new GetDevisDemandeUseCase.Query(DEMANDE, USER, Pagination.premiere()));
         }
 
         @Test

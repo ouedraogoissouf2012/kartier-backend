@@ -7,14 +7,13 @@ import com.kartier.domain.exception.AccesKycRefuseException;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.kyc.DossierKyc;
 import com.kartier.domain.model.kyc.StatutKyc;
+import com.kartier.domain.model.pagination.Tranche;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-
 /**
- * File d'examen des administrateurs (#8) : les dossiers d'un statut, le plus ancien soumis d'abord. Sans pagination,
- * comme les autres listes de l'API (#32) : la file d'attente reste courte tant que les décisions suivent.
+ * File d'examen des administrateurs (#8) : les dossiers d'un statut, le plus ancien soumis d'abord, par pages (#32,
+ * ADR 0013).
  */
 @Service
 @Transactional(readOnly = true)
@@ -29,7 +28,7 @@ public class ListerDossiersKycService implements ListerDossiersKycUseCase {
     }
 
     @Override
-    public List<DossierKyc> execute(Query query) {
+    public Tranche<DossierKyc> execute(Query query) {
         loadUserPort.findById(query.adminId())
             .filter(User::isAdmin)
             .filter(User::isActif)
@@ -37,6 +36,6 @@ public class ListerDossiersKycService implements ListerDossiersKycUseCase {
         if (query.statut() == null || query.statut() == StatutKyc.NOT_SUBMITTED) {
             throw new IllegalArgumentException("Un dossier enregistré est PENDING, APPROVED ou REJECTED : " + query.statut());
         }
-        return loadDossierKycPort.findByStatut(query.statut());
+        return loadDossierKycPort.findByStatut(query.statut(), query.pagination());
     }
 }

@@ -4,8 +4,11 @@ import com.kartier.application.port.in.CountNotificationsNonLuesUseCase;
 import com.kartier.application.port.in.GetNotificationsRecuesUseCase;
 import com.kartier.application.port.in.MarkNotificationsLuesUseCase;
 import com.kartier.domain.model.NotificationRecue;
+import com.kartier.domain.model.pagination.Pagination;
 import com.kartier.web.dto.response.NotificationResponse;
+import com.kartier.web.pagination.PaginationHttp;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -29,14 +32,19 @@ public class NotificationController {
     private final MarkNotificationsLuesUseCase markNotificationsLuesUseCase;
 
     @GetMapping
-    @Operation(summary = "Mes notifications")
-    public ResponseEntity<List<NotificationResponse>> getMes(Authentication auth) {
+    @Operation(summary = "Mes notifications, la plus récente d'abord, par pages (#32)",
+        description = "Sans paramètre : les 50 notifications les plus récentes. Page suivante : en-tête X-Curseur-Suivant.")
+    public ResponseEntity<List<NotificationResponse>> getMes(
+        @Parameter(description = PaginationHttp.DESCRIPTION_TAILLE)
+        @RequestParam(name = PaginationHttp.TAILLE, required = false) Integer taille,
+        @Parameter(description = PaginationHttp.DESCRIPTION_CURSEUR)
+        @RequestParam(name = PaginationHttp.CURSEUR, required = false) String curseur,
+        Authentication auth
+    ) {
         UUID userId = UUID.fromString(auth.getName());
-        List<NotificationResponse> list = getNotificationsRecuesUseCase.execute(userId)
-            .stream()
-            .map(this::toResponse)
-            .toList();
-        return ResponseEntity.ok(list);
+        return PaginationHttp.reponse(getNotificationsRecuesUseCase
+            .execute(new GetNotificationsRecuesUseCase.Query(userId, Pagination.de(taille, curseur)))
+            .map(this::toResponse));
     }
 
     @GetMapping("/count")

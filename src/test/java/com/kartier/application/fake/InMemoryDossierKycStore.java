@@ -1,13 +1,15 @@
 package com.kartier.application.fake;
 
+import com.kartier.application.fake.PagesEnMemoire.Sens;
 import com.kartier.application.port.out.LoadDossierKycPort;
 import com.kartier.application.port.out.SaveDossierKycPort;
 import com.kartier.domain.exception.ConflitKycException;
 import com.kartier.domain.model.kyc.DossierKyc;
 import com.kartier.domain.model.kyc.StatutKyc;
+import com.kartier.domain.model.pagination.Pagination;
+import com.kartier.domain.model.pagination.Tranche;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,11 +39,9 @@ public class InMemoryDossierKycStore implements LoadDossierKycPort, SaveDossierK
     }
 
     @Override
-    public List<DossierKyc> findByStatut(StatutKyc statut) {
-        return dossiers.values().stream()
-            .filter(d -> d.getStatut() == statut)
-            .sorted(Comparator.comparing(DossierKyc::getSoumisLe).thenComparing(DossierKyc::getPrestataireId))
-            .toList();
+    public Tranche<DossierKyc> findByStatut(StatutKyc statut, Pagination pagination) {
+        List<DossierKyc> duStatut = dossiers.values().stream().filter(d -> d.getStatut() == statut).toList();
+        return PagesEnMemoire.page(duStatut, DossierKyc::getSoumisLe, DossierKyc::getPrestataireId, Sens.CROISSANT, pagination);
     }
 
     @Override
