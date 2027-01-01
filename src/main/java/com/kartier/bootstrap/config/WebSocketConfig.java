@@ -2,6 +2,7 @@ package com.kartier.bootstrap.config;
 
 import com.kartier.infrastructure.security.AuthentificationStompInterceptor;
 import com.kartier.web.websocket.AutorisationStompInterceptor;
+import com.kartier.web.websocket.ErreursStomp;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.ChannelRegistration;
@@ -45,6 +46,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.addEndpoint("/ws")
             .setAllowedOriginPatterns(originesAutorisees)
             .withSockJS();  // Fallback pour les navigateurs sans WS natif
+        // #29 : une trame refusée reçoit une trame ERROR avec le message et le code du refus (« Compte désactivé »…).
+        registry.setErrorHandler(new ErreursStomp());
     }
 
     /** Authentification du CONNECT d'abord, puis autorisation des SUBSCRIBE / SEND (#22). L'ordre compte. */

@@ -10,7 +10,7 @@ import com.kartier.domain.exception.PublicationTropFrequenteException;
 import com.kartier.domain.model.PositionSuivi;
 import com.kartier.domain.model.StatutDemande;
 import com.kartier.domain.vo.GeoLocation;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -70,7 +70,7 @@ class SuiviControllerTest {
     private GetDernierePositionUseCase getDernierePosition;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Nested
     @DisplayName("POST /api/v1/tracking/{demandeId}/position")

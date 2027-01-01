@@ -106,7 +106,7 @@ class StatistiquesPrestataireParcoursIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("parcours par l'API : chaque chiffre, pour tout l'historique et sur 30 jours ; une seule requête SQL")
+    @DisplayName("parcours par l'API : chaque chiffre, pour tout l'historique et sur 30 jours ; une seule requête SQL de calcul (plus la vérification de session, #29)")
     void parcours() throws Exception {
         // En cours, devis de 30 000 accepté.
         UUID enCours = demande(client, prestataire);
@@ -142,7 +142,7 @@ class StatistiquesPrestataireParcoursIT extends AvecPostgresReel {
         Statistics statistiques = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistiques.clear();
         JsonNode tout = lire(prestataire, null);
-        assertThat(statistiques.getPrepareStatementCount()).as("une requête d'agrégation, aucune demande chargée").isEqualTo(1);
+        assertThat(statistiques.getPrepareStatementCount()).as("vérification de session (#29) + une requête d'agrégation, aucune demande chargée").isEqualTo(2);
 
         assertThat(tout.get("periode").asText()).isEqualTo("tout");
         assertThat(tout.get("debut").isNull()).isTrue();

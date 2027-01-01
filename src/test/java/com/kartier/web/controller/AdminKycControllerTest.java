@@ -12,7 +12,7 @@ import com.kartier.domain.model.kyc.DocumentKyc;
 import com.kartier.domain.model.kyc.DossierKyc;
 import com.kartier.domain.model.kyc.StatutKyc;
 import com.kartier.domain.model.kyc.TypeDocumentKyc;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -73,7 +73,7 @@ class AdminKycControllerTest {
     private ListerDossiersKycUseCase listerDossiersKycUseCase;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Nested
     @DisplayName("PUT /api/v1/admin/users/{id}/kyc-status")

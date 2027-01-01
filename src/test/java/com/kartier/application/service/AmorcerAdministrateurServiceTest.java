@@ -62,7 +62,8 @@ class AmorcerAdministrateurServiceTest {
 
     @ParameterizedTest(name = "vérifié={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("admin verrouillé (désactivé par V12) : réactivé avec le nouveau mot de passe, rien d'autre ne change (#26)")
+    @DisplayName("admin verrouillé (désactivé par V12) : réactivé avec le nouveau mot de passe et une nouvelle version des "
+        + "jetons (#29), rien d'autre ne change (#26)")
     void reactiveLAdministrateurVerrouille(boolean verifie) {
         UUID id = UUID.randomUUID();
         users.existe(verrouille(id, verifie));
@@ -72,7 +73,10 @@ class AmorcerAdministrateurServiceTest {
         User reactive = users.findById(id).orElseThrow();
         assertThat(reactive.isActif()).isTrue();
         assertThat(encodeur.matches(MOT_DE_PASSE, reactive.getPassword())).isTrue();
-        assertThat(reactive).usingRecursiveComparison().ignoringFields("actif", "password").isEqualTo(verrouille(id, verifie));
+        assertThat(reactive.getVersionJetons()).as("jetons émis avec l'ancien mot de passe révoqués")
+            .isEqualTo(verrouille(id, verifie).getVersionJetons() + 1);
+        assertThat(reactive).usingRecursiveComparison().ignoringFields("actif", "password", "versionJetons")
+            .isEqualTo(verrouille(id, verifie));
         assertThat(users.misesAJour()).singleElement().isSameAs(reactive);
         assertThat(users.enregistres()).isEmpty();
     }

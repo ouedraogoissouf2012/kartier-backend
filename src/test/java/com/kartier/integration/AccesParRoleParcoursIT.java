@@ -131,21 +131,25 @@ class AccesParRoleParcoursIT extends AvecPostgresReel {
     }
 
     @Test
-    @DisplayName("le rôle et l'état font foi en base, pas dans le jeton : compte désactivé ou rôle différent en base, 403")
+    @DisplayName("le rôle et l'état font foi en base, pas dans le jeton : compte désactivé en base 403, rôle différent 401 (#29)")
     void laBaseFaitFoi() throws Exception {
         jdbc.update("UPDATE users SET actif = FALSE WHERE id IN (?, ?)", client.id(), prestataire.id());
-        creer(client, null).andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Compte désactivé"));
-        publier(prestataire).andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Compte désactivé"));
+        creer(client, null).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("COMPTE_DESACTIVE"))
+            .andExpect(jsonPath("$.message").value("Compte désactivé"));
+        publier(prestataire).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("COMPTE_DESACTIVE"))
+            .andExpect(jsonPath("$.message").value("Compte désactivé"));
 
         // Aucun endpoint ne change un rôle : la base est modifiée directement pour simuler un jeton émis avant le changement.
+        // Depuis #29, le jeton qui ne décrit plus le compte est révoqué dès le filtre ; le contrôle du rôle par le use case
+        // (ADR 0007) reste en défense en profondeur, prouvé par ses tests unitaires.
         Acteur devenuPrestataire = acteur(UserRole.CLIENT, true);
         Acteur devenuClient = acteur(UserRole.PRESTATAIRE, true);
         jdbc.update("UPDATE users SET role = 'PRESTATAIRE' WHERE id = ?", devenuPrestataire.id());
         jdbc.update("UPDATE users SET role = 'CLIENT' WHERE id = ?", devenuClient.id());
-        creer(devenuPrestataire, null).andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.message").value("Seul un client peut créer une demande"));
-        publier(devenuClient).andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.message").value("Seul un prestataire peut publier un service"));
+        creer(devenuPrestataire, null).andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("SESSION_REVOQUEE"));
+        publier(devenuClient).andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("SESSION_REVOQUEE"));
 
         assertThat(demandesDe(client)).isZero();
         assertThat(demandesDe(devenuPrestataire)).isZero();

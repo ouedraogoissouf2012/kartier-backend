@@ -1,8 +1,10 @@
 package com.kartier.infrastructure.persistence.adapter;
 
+import com.kartier.application.port.out.LireEtatComptePort;
 import com.kartier.application.port.out.LoadAdministrateursPort;
 import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.SaveUserPort;
+import com.kartier.domain.model.EtatCompte;
 import com.kartier.domain.model.User;
 import com.kartier.infrastructure.persistence.mapper.UserPersistenceMapper;
 import com.kartier.infrastructure.persistence.repository.UserJpaRepository;
@@ -15,7 +17,7 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-public class UserPersistenceAdapter implements SaveUserPort, LoadUserPort, LoadAdministrateursPort {
+public class UserPersistenceAdapter implements SaveUserPort, LoadUserPort, LoadAdministrateursPort, LireEtatComptePort {
 
     private final UserJpaRepository repository;
     private final UserPersistenceMapper mapper;
@@ -45,6 +47,11 @@ public class UserPersistenceAdapter implements SaveUserPort, LoadUserPort, LoadA
     @Override
     public List<UUID> administrateursActifs() {
         return repository.findIdsAdministrateursActifs();
+    }
+
+    @Override
+    public Optional<EtatCompte> etatDe(UUID utilisateurId) {
+        return repository.findEtatCompte(utilisateurId);
     }
 
     @Override

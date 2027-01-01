@@ -12,6 +12,9 @@ import java.util.UUID;
  * c'est ainsi que la modification du profil et la bascule de l'activation remettaient « vérifié » à faux (#26).
  * Le {@link Builder} reste réservé au domaine, à l'adapter de persistance qui relit un compte en base, et aux tests ;
  * {@code UtilisateurArchitectureTest} l'interdit ailleurs.
+ *
+ * <p>La version des jetons (#29, ADR 0010) est portée par chaque jeton émis ; toute activation ou désactivation l'incrémente,
+ * et un jeton d'une autre version n'ouvre plus de session ({@link EtatCompte#admettre}).
  */
 public class User {
 
@@ -27,6 +30,7 @@ public class User {
     private UUID quartierId;
     private boolean actif;
     private boolean verifie;
+    private int versionJetons;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -54,6 +58,7 @@ public class User {
             .quartierId(quartierId)
             .actif(actif)
             .verifie(verifie)
+            .versionJetons(versionJetons)
             .createdAt(createdAt)
             .updatedAt(updatedAt);
     }
@@ -107,9 +112,12 @@ public class User {
             .build();
     }
 
-    /** Compte désactivé s'il était actif, réactivé sinon ; rien d'autre ne change. */
+    /**
+     * Compte désactivé s'il était actif, réactivé sinon, et nouvelle version des jetons : les jetons émis avant ne servent
+     * plus, même après une réactivation (#29). Rien d'autre ne change.
+     */
     public User basculerActivation() {
-        return toBuilder().actif(!actif).build();
+        return toBuilder().actif(!actif).versionJetons(versionJetons + 1).build();
     }
 
     /** Compte vérifié s'il ne l'était pas, vérification retirée sinon ; rien d'autre ne change. */
@@ -118,13 +126,19 @@ public class User {
     }
 
     /**
-     * Compte réactivé avec un nouveau mot de passe : c'est ainsi que l'amorçage déverrouille un administrateur
-     * verrouillé par V12 (#23). Rien d'autre ne change.
+     * Compte réactivé avec un nouveau mot de passe, et nouvelle version des jetons : c'est ainsi que l'amorçage déverrouille
+     * un administrateur verrouillé par V12 (#23) ; les jetons émis avec l'ancien mot de passe ne servent plus (#29). Rien
+     * d'autre ne change.
      *
      * @param empreinteMotDePasse le nouveau mot de passe déjà haché, jamais en clair
      */
     public User reactiver(String empreinteMotDePasse) {
-        return toBuilder().password(empreinteMotDePasse).actif(true).build();
+        return toBuilder().password(empreinteMotDePasse).actif(true).versionJetons(versionJetons + 1).build();
+    }
+
+    /** Activation, rôle et version des jetons : ce qui décide si un jeton ouvre encore une session (#29). */
+    public EtatCompte etatCompte() {
+        return new EtatCompte(actif, role, versionJetons);
     }
 
     // Méthodes métier
@@ -151,6 +165,7 @@ public class User {
     public UUID getQuartierId() { return quartierId; }
     public boolean isActif() { return actif; }
     public boolean isVerifie() { return verifie; }
+    public int getVersionJetons() { return versionJetons; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
 
@@ -167,6 +182,7 @@ public class User {
         public Builder quartierId(UUID quartierId) { user.quartierId = quartierId; return this; }
         public Builder actif(boolean actif) { user.actif = actif; return this; }
         public Builder verifie(boolean verifie) { user.verifie = verifie; return this; }
+        public Builder versionJetons(int versionJetons) { user.versionJetons = versionJetons; return this; }
         public Builder createdAt(LocalDateTime createdAt) { user.createdAt = createdAt; return this; }
         public Builder updatedAt(LocalDateTime updatedAt) { user.updatedAt = updatedAt; return this; }
 

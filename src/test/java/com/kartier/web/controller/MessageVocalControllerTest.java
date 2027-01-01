@@ -13,7 +13,7 @@ import com.kartier.domain.model.Message;
 import com.kartier.domain.model.audio.EnregistrementVocal;
 import com.kartier.domain.model.audio.FormatAudio;
 import com.kartier.domain.model.audio.ReferenceAudio;
-import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.infrastructure.security.AuthentificationParJeton;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -83,7 +83,7 @@ class MessageVocalControllerTest {
     private SimpMessagingTemplate messagingTemplate;
 
     @MockBean
-    private JwtAdapter jwtAdapter;
+    private AuthentificationParJeton authentificationParJeton;
 
     @Nested
     @DisplayName("POST /api/v1/messages/audio")
