@@ -80,6 +80,11 @@
 
 - **Repli sur `KARTIER_WS_ORIGINES` sans avertissement** : rien ne signale au démarrage que l'ancien nom est utilisé. À retirer
   quand plus aucun environnement ne le définit (à vérifier par l'exploitant).
+- **Fichiers statiques de Swagger UI encore servis en production** (mesuré en e2e) : `/webjars/swagger-ui/5.10.3/index.html`
+  répond 200 (ressources statiques de Spring Boot, `/webjars/**` public dans `SecurityConfig`), sans aucun contrat puisque
+  `/v3/api-docs` répond 404. Rien de l'API n'est exposé, mais la version de la bibliothèque l'est. Les retirer demande de couper
+  les ressources statiques (`spring.web.resources.add-mappings=false`, qui change le traitement des routes inconnues) ou de
+  rendre `/webjars/**` non public en production : à traiter à part.
 - **#68** (utilisateur en mémoire de Spring Boot) : son mot de passe est journalisé en WARN, donc encore visible en `prod`
   (journaux INFO). Non traité ici.
 - **#69** (`spring.jpa.open-in-view`) : le réglage, commun aux profils, ira dans `application.yml`.
