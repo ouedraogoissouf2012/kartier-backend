@@ -126,6 +126,16 @@ public class User {
     }
 
     /**
+     * Compte vérifié, qu'il l'ait déjà été ou non ; rien d'autre ne change. Idempotent, contrairement à
+     * {@link #basculerVerification()} : l'attribution du badge « Artisan Certifié Kartier » (#38) marque le compte
+     * vérifié, et rejouer la même attribution ne doit pas le démarquer. Le même exemplaire est renvoyé si rien ne
+     * change : aucune écriture inutile.
+     */
+    public User marquerVerifie() {
+        return verifie ? this : toBuilder().verifie(true).build();
+    }
+
+    /**
      * Compte réactivé avec un nouveau mot de passe, et nouvelle version des jetons : c'est ainsi que l'amorçage déverrouille
      * un administrateur verrouillé par V12 (#23) ; les jetons émis avec l'ancien mot de passe ne servent plus (#29). Rien
      * d'autre ne change.

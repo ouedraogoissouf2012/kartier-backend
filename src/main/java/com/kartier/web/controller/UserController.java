@@ -122,7 +122,7 @@ public class UserController {
         return new PrestataireProfileResponse(
             p.getId(), p.getNom(), p.getEmail(), p.getTelephone(),
             p.getPhotoUrl(), p.getQuartierNom(),
-            p.getNoteMoyenne(), p.getNbEvaluations(),
+            p.getNoteMoyenne(), p.getNbEvaluations(), p.isCertifie(),
             services, evaluations
         );
     }

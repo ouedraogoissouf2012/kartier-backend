@@ -16,6 +16,7 @@ public class PrestataireProfile {
     private List<Evaluation> evaluations;
     private Double noteMoyenne;
     private long nbEvaluations;
+    private boolean certifie;
 
     private PrestataireProfile() {}
 
@@ -32,6 +33,8 @@ public class PrestataireProfile {
     public List<Evaluation> getEvaluations() { return evaluations; }
     public Double getNoteMoyenne() { return noteMoyenne; }
     public long getNbEvaluations() { return nbEvaluations; }
+    /** Le prestataire porte le badge « Artisan Certifié Kartier » (#38). */
+    public boolean isCertifie() { return certifie; }
 
     public static class Builder {
         private final PrestataireProfile p = new PrestataireProfile();
@@ -46,6 +49,7 @@ public class PrestataireProfile {
         public Builder evaluations(List<Evaluation> e) { p.evaluations = e; return this; }
         public Builder noteMoyenne(Double n) { p.noteMoyenne = n; return this; }
         public Builder nbEvaluations(long n) { p.nbEvaluations = n; return this; }
+        public Builder certifie(boolean c) { p.certifie = c; return this; }
         public PrestataireProfile build() { return p; }
     }
 }
