@@ -33,6 +33,10 @@ public class NotificationEntity {
     @Column(nullable = false)
     private boolean lue = false;
 
+    /** Ouverture par le destinataire (#39) ; {@code null} tant qu'elle n'est pas lue. */
+    @Column(name = "lue_le")
+    private LocalDateTime lueLe;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

@@ -170,8 +170,10 @@ class EffectifsCohortesPersistenceAdapterIT extends AvecPostgresReel {
         attendues.add(new Interaction(prestataire, "KYC_SOUMIS", j.plusDays(29)));
 
         // Ne comptent pas : notification reçue, position de suivi, évaluation archivée par V14.
-        jdbc.update("INSERT INTO notifications (user_id, titre, message, lue, created_at) VALUES (?, 'Titre', 'Message', TRUE, ?)",
-            client, ts(j.plusDays(2)));
+        // lue et lue_le vont ensemble depuis V29 (#39).
+        jdbc.update("INSERT INTO notifications (user_id, titre, message, lue, lue_le, created_at) "
+                + "VALUES (?, 'Titre', 'Message', TRUE, ?, ?)",
+            client, ts(j.plusDays(2)), ts(j.plusDays(2)));
         jdbc.update("INSERT INTO positions_suivi (demande_id, latitude, longitude, recue_le) VALUES (?, 5.3, -4.0, ?)",
             d4, ts(j.plusDays(20)));
         jdbc.update("INSERT INTO evaluations_archivees (id, demande_id, evaluateur_id, evalue_id, note, created_at, motif) "

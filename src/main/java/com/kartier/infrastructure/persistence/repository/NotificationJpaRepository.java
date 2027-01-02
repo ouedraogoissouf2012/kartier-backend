@@ -30,9 +30,29 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationEnt
     List<NotificationEntity> findRecuesApres(@Param("userId") UUID userId, @Param("date") LocalDateTime date,
                                              @Param("id") UUID id, Limit limite);
 
+    /**
+     * File d'escalade (#39) : les notifications non lues, dans la fenêtre d'escalade, dont tous les canaux n'ont pas
+     * été tentés ; la plus ancienne d'abord. Présélection seulement : {@code EscaladeNotification} tranche ensuite
+     * sur l'état complet, préférences comprises. Servie par {@code idx_notifications_a_escalader} (V29).
+     *
+     * @param canaux nombre de canaux de la cascade, donné par {@code CanalNotification.escalades()} : une notification
+     *               qui les a tous tentés sort de la file sans qu'il faille lire ses envois
+     */
+    @Query("""
+        SELECT n.id FROM NotificationEntity n
+        WHERE n.lue = false
+          AND n.createdAt <= :maintenant
+          AND n.createdAt >= :depuis
+          AND (SELECT COUNT(e) FROM EnvoiNotificationEntity e WHERE e.cle.notificationId = n.id) < :canaux
+        ORDER BY n.createdAt ASC, n.id ASC
+        """)
+    List<UUID> findAEscalader(@Param("maintenant") LocalDateTime maintenant, @Param("depuis") LocalDateTime depuis,
+                              @Param("canaux") long canaux, Limit limite);
+
     long countByUserIdAndLueFalse(UUID userId);
 
+    /** Le drapeau et sa date ensemble : la contrainte {@code ck_notification_lue} de V29 refuse l'un sans l'autre. */
     @Modifying
-    @Query("UPDATE NotificationEntity n SET n.lue = true WHERE n.userId = :userId AND n.lue = false")
-    void marquerToutesLues(@Param("userId") UUID userId);
+    @Query("UPDATE NotificationEntity n SET n.lue = true, n.lueLe = :le WHERE n.userId = :userId AND n.lue = false")
+    void marquerToutesLues(@Param("userId") UUID userId, @Param("le") LocalDateTime le);
 }

@@ -7,8 +7,11 @@ import com.kartier.domain.model.NotificationRecue;
 import com.kartier.domain.model.pagination.Pagination;
 import com.kartier.domain.model.pagination.Tranche;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -20,6 +23,7 @@ public class InMemoryNotificationsRecues implements LoadNotificationsRecuesPort,
     private record Entree(UUID destinataireId, NotificationRecue notification) {}
 
     private final List<Entree> entrees = new ArrayList<>();
+    private final Map<UUID, LocalDateTime> ouverturesParDestinataire = new HashMap<>();
 
     public void existe(UUID destinataireId, NotificationRecue notification) {
         entrees.add(new Entree(destinataireId, notification));
@@ -37,10 +41,16 @@ public class InMemoryNotificationsRecues implements LoadNotificationsRecuesPort,
     }
 
     @Override
-    public void marquerToutesLues(UUID destinataireId) {
+    public void marquerToutesLues(UUID destinataireId, LocalDateTime le) {
+        ouverturesParDestinataire.put(destinataireId, le);
         entrees.replaceAll(e -> e.destinataireId().equals(destinataireId)
             ? new Entree(destinataireId, lue(e.notification()))
             : e);
+    }
+
+    /** Instant transmis au dernier {@link #marquerToutesLues} de ce destinataire ; {@code null} s'il n'y en a pas eu. */
+    public LocalDateTime ouvertureDe(UUID destinataireId) {
+        return ouverturesParDestinataire.get(destinataireId);
     }
 
     /** Notifications du destinataire, dans l'ordre d'ajout (assertions des tests). */

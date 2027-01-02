@@ -129,8 +129,11 @@ class NotificationsRecuesPersistenceAdapterIT extends AvecPostgresReel {
 
     private UUID notification(UUID destinataire, LocalDateTime creee, boolean lue) {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO notifications (id, user_id, titre, message, lue, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            id, destinataire, "Avis", "Message de test", lue, Timestamp.valueOf(creee));
+        // lue et lue_le vont ensemble depuis V29 (#39) : la contrainte ck_notification_lue refuse l'une sans l'autre.
+        jdbc.update("INSERT INTO notifications (id, user_id, titre, message, lue, lue_le, created_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            id, destinataire, "Avis", "Message de test", lue, lue ? Timestamp.valueOf(creee.plusMinutes(1)) : null,
+            Timestamp.valueOf(creee));
         return id;
     }
 }

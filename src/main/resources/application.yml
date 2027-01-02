@@ -66,6 +66,14 @@ kartier:
     # automatique a lieu au plus un intervalle après la fin du délai de signalement. Voir docs/configuration.md.
     intervalle: ${KARTIER_SEQUESTRE_INTERVALLE:PT5M}
     delai-initial: ${KARTIER_SEQUESTRE_DELAI_INITIAL:PT1M}
+  notifications:
+    escalade:
+      # #39 : cascade push → SMS → WhatsApp. L'intervalle borne la latence du push (tenté au premier passage qui suit
+      # la création) et le retard des barreaux suivants. Le lot borne le travail d'un passage, quel que soit le retard
+      # accumulé après un arrêt. Durées ISO-8601. Voir docs/configuration.md.
+      intervalle: ${KARTIER_NOTIFICATIONS_ESCALADE_INTERVALLE:PT1M}
+      delai-initial: ${KARTIER_NOTIFICATIONS_ESCALADE_DELAI_INITIAL:PT1M}
+      lot: ${KARTIER_NOTIFICATIONS_ESCALADE_LOT:200}
   kyc:
     # Pièces d'identité (#8), voir docs/configuration.md. Aucune valeur par défaut : sans ces deux variables,
     # l'application refuse de démarrer (StockageDocumentFichierLocal).

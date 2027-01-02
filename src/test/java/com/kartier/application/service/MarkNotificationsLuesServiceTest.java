@@ -6,6 +6,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static com.kartier.application.service.GetNotificationsRecuesServiceTest.notification;
@@ -15,6 +18,7 @@ class MarkNotificationsLuesServiceTest {
 
     private static final UUID MOI = UUID.randomUUID();
     private static final UUID AUTRE = UUID.randomUUID();
+    private static final LocalDateTime MAINTENANT = LocalDateTime.of(2027, 1, 2, 10, 0);
 
     private InMemoryNotificationsRecues boite;
     private MarkNotificationsLuesService service;
@@ -22,7 +26,8 @@ class MarkNotificationsLuesServiceTest {
     @BeforeEach
     void setUp() {
         boite = new InMemoryNotificationsRecues();
-        service = new MarkNotificationsLuesService(boite);
+        service = new MarkNotificationsLuesService(boite,
+            Clock.fixed(MAINTENANT.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
     }
 
     @Test
@@ -34,6 +39,20 @@ class MarkNotificationsLuesServiceTest {
         service.execute(MOI);
 
         assertThat(boite.de(MOI)).hasSize(2).allMatch(NotificationRecue::lue);
+    }
+
+    /**
+     * L'ouverture est datée depuis #39 : c'est cette date qui arrête la cascade push → SMS → WhatsApp. Sans elle,
+     * une notification lue continuerait de relancer son destinataire.
+     */
+    @Test
+    @DisplayName("l'ouverture est datee par l'horloge de l'application, pas par la base (#39)")
+    void ouvertureDatee() {
+        boite.existe(MOI, notification("A", false, 1));
+
+        service.execute(MOI);
+
+        assertThat(boite.ouvertureDe(MOI)).isEqualTo(MAINTENANT);
     }
 
     @Test
