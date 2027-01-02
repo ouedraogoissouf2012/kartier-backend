@@ -40,6 +40,7 @@ public class ServiceOffertEntity {
     @Convert(converter = TarifConverter.class)
     private Tarif tarif;
 
+    @Builder.Default
     @Column(nullable = false)
     private boolean disponible = true;
 
