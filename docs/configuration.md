@@ -55,6 +55,7 @@ manuel de plus, pour un gain nul une fois le bytecode déjà fixé par `release`
 | `KARTIER_AUDIO_REPERTOIRE` | non | Chemin **absolu** du répertoire des messages vocaux (#12). Défaut : le sous-répertoire `messages-vocaux` de `KARTIER_KYC_REPERTOIRE`, donc sur le même volume persistant, sans rien configurer de plus. Relatif : l'application **refuse de démarrer**. Voir [Messages vocaux](#messages-vocaux-12). |
 | `KARTIER_SUIVI_PURGE_INTERVALLE`, `KARTIER_SUIVI_PURGE_DELAI_INITIAL` | non | Durées ISO-8601 (défaut `PT5M` chacune) de la purge des positions GPS expirées (#11) : intervalle entre deux purges, et délai avant la première. Voir [Suivi GPS](#suivi-gps-du-prestataire-11). |
 | `KARTIER_SEQUESTRE_INTERVALLE`, `KARTIER_SEQUESTRE_DELAI_INITIAL` | non | Durées ISO-8601 (défaut `PT5M` et `PT1M`) des tâches planifiées du séquestre (#5) : intervalle entre deux passages, et délai avant le premier. Voir [Séquestre des fonds](#séquestre-des-fonds-5). |
+| `KARTIER_NOTIFICATIONS_ESCALADE_INTERVALLE`, `KARTIER_NOTIFICATIONS_ESCALADE_DELAI_INITIAL`, `KARTIER_NOTIFICATIONS_ESCALADE_LOT` | non | Durées ISO-8601 (défaut `PT1M` et `PT1M`) et taille de lot (défaut `200`) de la cascade des notifications (#39). L'intervalle borne la latence du push ; le lot borne le travail d'un passage. Voir [Cascade des notifications](#cascade-des-notifications-39). |
 | `KARTIER_HEATMAP_DUREE_CACHE` | non | Durée ISO-8601 pendant laquelle un calcul de la heatmap des demandes est servi par le cache en mémoire (#15). Défaut `PT1H` ; de `PT1S` à `PT24H`, sinon l'application **refuse de démarrer**. Voir [Heatmap des demandes](#heatmap-des-demandes-15). |
 | `KARTIER_COHORTES_DUREE_CACHE` | non | Durée ISO-8601 pendant laquelle un calcul de la rétention des cohortes est servi par le cache en mémoire (#17). Défaut `PT1H` ; de `PT1S` à `PT24H`, sinon l'application **refuse de démarrer**. Voir [Rétention des cohortes](#rétention-des-cohortes-17). |
 
@@ -183,6 +184,35 @@ SELECT count(*) AS positions, min(recue_le) AS plus_ancienne FROM positions_suiv
 | Journal | Chaque calcul écrit une ligne `Rétention des cohortes <depuis> à <jusqua> calculée en <n> ms` (logger `com.kartier.infrastructure.cache.CacheRetentionCohortesMemoire`). |
 | Coût | Un calcul : deux requêtes (l'administrateur, le relevé) ; une lecture servie : une (l'administrateur). |
 | Données | Comptes seulement : aucun identifiant d'utilisateur. |
+
+## Cascade des notifications (#39)
+
+Une notification est déposée dans la boîte de réception, puis poussée sur l'appareil ; si elle reste **non lue**, un
+SMS suit 30 minutes plus tard, puis un WhatsApp 30 minutes après. Ouvrir sa boîte arrête la cascade. Décisions et
+compromis : [`adr/0018-cascade-des-notifications.md`](adr/0018-cascade-des-notifications.md).
+
+| Sujet | Règle |
+|---|---|
+| Fournisseurs | **Aucun n'est intégré** : ni push, ni SMS, ni WhatsApp (#10). L'application démarre sans configuration de notification externe ; chaque tentative est tracée `INDISPONIBLE` et la cascade monte quand même au barreau suivant. |
+| Barreaux | `IN_APP` immédiat (dans la transaction du use case), `PUSH` au premier passage qui suit, `SMS` à +30 min, `WHATSAPP` à +60 min. Un seul barreau par passage. |
+| Fenêtre | Au-delà de **24 h** après sa création, une notification n'est plus escaladée : elle reste dans la boîte. Protège la mise en service et les redémarrages après un arrêt prolongé. |
+| Préférences | `GET` et `PUT /api/v1/notifications/preferences`. Ce sont les **refus** qui sont conservés : sans réglage, tout est accepté, et un canal ajouté plus tard l'est aussi. La boîte de réception ne se refuse pas. |
+| Idempotence | La tentative est **réservée avant d'être envoyée**, sur la clé `(notification, canal)` : plusieurs instances peuvent tourner, celle qui perd la réservation n'envoie rien. |
+| Tâche planifiée | Toutes les `KARTIER_NOTIFICATIONS_ESCALADE_INTERVALLE` (1 min), par lots de `KARTIER_NOTIFICATIONS_ESCALADE_LOT` (200). Journal `com.kartier.bootstrap.planification.PlanificationNotifications`. |
+
+Pour contrôler après déploiement :
+
+```sql
+SELECT canal, issue, count(*) FROM notification_envois GROUP BY canal, issue ORDER BY canal, issue;
+```
+
+Tant qu'aucun fournisseur n'est intégré, seule l'issue `INDISPONIBLE` doit apparaître : la table montre alors
+exactement ce qui *aurait* été envoyé, à qui et quand. Une ligne dont l'`issue` est **vide** signale un processus
+interrompu entre la réservation et l'envoi (ADR 0018, dette déclarée) ; elle ne se reprend pas toute seule.
+
+```sql
+SELECT count(*) FROM notification_envois WHERE issue IS NULL;
+```
 
 ## Séquestre des fonds (#5)
 

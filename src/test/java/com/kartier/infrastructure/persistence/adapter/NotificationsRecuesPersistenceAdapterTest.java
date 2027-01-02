@@ -78,10 +78,12 @@ class NotificationsRecuesPersistenceAdapterTest {
     }
 
     @Test
-    @DisplayName("tout marquer comme lu s'applique au seul destinataire")
+    @DisplayName("tout marquer comme lu s'applique au seul destinataire, à la date donnée (#39)")
     void marqueToutesLues() {
-        adapter.marquerToutesLues(DESTINATAIRE);
+        LocalDateTime ouverture = LocalDateTime.of(2027, 1, 2, 10, 0);
 
-        verify(repository).marquerToutesLues(DESTINATAIRE);
+        adapter.marquerToutesLues(DESTINATAIRE, ouverture);
+
+        verify(repository).marquerToutesLues(DESTINATAIRE, ouverture);
     }
 }

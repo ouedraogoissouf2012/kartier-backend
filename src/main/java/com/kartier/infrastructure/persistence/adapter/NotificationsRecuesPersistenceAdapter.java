@@ -11,6 +11,7 @@ import com.kartier.infrastructure.persistence.repository.NotificationJpaReposito
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,8 +37,8 @@ public class NotificationsRecuesPersistenceAdapter implements LoadNotificationsR
     }
 
     @Override
-    public void marquerToutesLues(UUID destinataireId) {
-        repository.marquerToutesLues(destinataireId);
+    public void marquerToutesLues(UUID destinataireId, LocalDateTime le) {
+        repository.marquerToutesLues(destinataireId, le);
     }
 
     private static NotificationRecue toDomain(NotificationEntity e) {

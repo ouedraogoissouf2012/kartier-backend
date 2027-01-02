@@ -21,6 +21,15 @@ public class HorlogeDecalable extends Clock {
         decalage = decalage.plus(duree);
     }
 
+    /**
+     * Remet l'horloge à l'heure réelle. À appeler avant chaque test : cette horloge est un <b>bean</b>, donc partagée
+     * par toutes les méthodes d'une classe, et le décalage laissé par l'une fausse les suivantes — une donnée créée à
+     * l'heure réelle y paraîtrait déjà vieille de plusieurs heures (constaté au #39).
+     */
+    public void reinitialiser() {
+        decalage = Duration.ZERO;
+    }
+
     @Override
     public ZoneId getZone() {
         return ZoneId.systemDefault();
