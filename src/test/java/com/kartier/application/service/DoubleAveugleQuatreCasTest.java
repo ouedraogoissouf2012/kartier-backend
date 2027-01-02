@@ -2,6 +2,7 @@ package com.kartier.application.service;
 
 import com.kartier.application.fake.HorlogeDeTest;
 import com.kartier.application.fake.InMemoryBilanLitiges;
+import com.kartier.application.fake.InMemoryCertificationStore;
 import com.kartier.application.fake.InMemoryDemandeStore;
 import com.kartier.application.fake.InMemoryLitigeStore;
 import com.kartier.application.fake.InMemoryProfileStore;
@@ -77,7 +78,7 @@ class DoubleAveugleQuatreCasTest {
         horloge = new HorlogeDeTest(PREMIERE_NOTE);
         soumission = new SubmitEvaluationService(demandes, evaluations, evaluations, new RecordingNotificationPort(), horloge);
         revue = new GetRevueDemandeService(demandes, evaluations, horloge);
-        profil = new GetPrestataireProfileService(users, evaluations, horloge);
+        profil = new GetPrestataireProfileService(users, evaluations, new InMemoryCertificationStore(), horloge);
         trustScore = new ComputeTrustScoreService(users, evaluations, demandes,
             new InMemoryBilanLitiges(demandes, new InMemoryLitigeStore()), horloge);
 

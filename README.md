@@ -75,4 +75,5 @@ Sur un poste où le JDK par défaut n'est pas le 21, forcer le bon JDK pour Mave
 Hexagonale, vérifiée par ArchUnit à chaque build : la couche web ne parle qu'à `application` et `domain`, jamais à
 `infrastructure`. Les décisions structurantes sont consignées dans **[docs/adr/](docs/adr/)** — profils et origines
 navigateur (0015), pagination par curseur (0013), séquestre des fonds (0005), socle de tests et couverture (0011),
-politique de mot de passe et limitation des tentatives (0016), entre autres.
+politique de mot de passe et limitation des tentatives (0016), badge « Artisan Certifié Kartier » (0017),
+entre autres.

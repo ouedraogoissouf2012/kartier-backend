@@ -1,6 +1,7 @@
 package com.kartier.application.service;
 
 import com.kartier.application.fake.HorlogeDeTest;
+import com.kartier.application.fake.InMemoryCertificationStore;
 import com.kartier.application.fake.InMemoryProfileStore;
 import com.kartier.application.fake.InMemoryUserStore;
 import com.kartier.application.fake.Utilisateurs;
@@ -12,6 +13,8 @@ import com.kartier.domain.model.Evaluation;
 import com.kartier.domain.model.PrestataireProfile;
 import com.kartier.domain.model.ServiceOffert;
 import com.kartier.domain.model.User;
+import com.kartier.domain.model.certification.Certification;
+import com.kartier.domain.model.certification.StatutCertification;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,13 +32,15 @@ class GetPrestataireProfileServiceTest {
 
     private InMemoryUserStore users;
     private InMemoryProfileStore profils;
+    private InMemoryCertificationStore certifications;
     private GetPrestataireProfileService service;
 
     @BeforeEach
     void setUp() {
         users = new InMemoryUserStore();
         profils = new InMemoryProfileStore();
-        service = new GetPrestataireProfileService(users, profils, new HorlogeDeTest(MAINTENANT));
+        certifications = new InMemoryCertificationStore();
+        service = new GetPrestataireProfileService(users, profils, certifications, new HorlogeDeTest(MAINTENANT));
     }
 
     @Test
@@ -137,6 +142,39 @@ class GetPrestataireProfileServiceTest {
             .isExactlyInstanceOf(UtilisateurIntrouvableException.class)
             .hasMessage("Utilisateur introuvable")
             .extracting(erreur -> ((RefusMetierException) erreur).getCode()).isEqualTo(CodeRefus.UTILISATEUR_INTROUVABLE);
+    }
+
+    @Test
+    @DisplayName("sans dossier de badge, le profil n'en porte pas (#38)")
+    void sansBadge() {
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE));
+
+        assertThat(service.execute(PRESTATAIRE).isCertifie()).isFalse();
+    }
+
+    @Test
+    @DisplayName("un dossier certifie fait porter le badge au profil (#38)")
+    void avecBadge() {
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE));
+        certifications.existe(Certification.builder().prestataireId(PRESTATAIRE)
+            .statut(StatutCertification.CERTIFIEE).demandeeLe(MAINTENANT.minusDays(40))
+            .decideeLe(MAINTENANT.minusDays(35)).decideePar(UUID.randomUUID()).build());
+
+        assertThat(service.execute(PRESTATAIRE).isCertifie()).isTrue();
+    }
+
+    /**
+     * Un compte peut être « vérifié » (users.verifie, basculé à la main) sans avoir jamais obtenu le badge : le profil ne
+     * doit pas le montrer, sinon le badge ne prouverait plus qu'un examen a eu lieu.
+     */
+    @Test
+    @DisplayName("une demande en cours ne fait pas porter le badge, meme a un compte deja verifie (#38)")
+    void demandeEnCoursSansBadge() {
+        users.existe(Utilisateurs.prestataire(PRESTATAIRE).toBuilder().verifie(true).build());
+        certifications.existe(Certification.builder().prestataireId(PRESTATAIRE)
+            .statut(StatutCertification.DEMANDEE).demandeeLe(MAINTENANT.minusDays(2)).build());
+
+        assertThat(service.execute(PRESTATAIRE).isCertifie()).isFalse();
     }
 
     private static ServiceOffert serviceOffert(UUID prestataire) {

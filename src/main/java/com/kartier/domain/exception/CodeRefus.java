@@ -43,6 +43,8 @@ public enum CodeRefus {
     DOSSIER_KYC_INTROUVABLE,
     /** Le message demandé n'est pas un message vocal. */
     MESSAGE_VOCAL_INTROUVABLE,
+    /** Aucun dossier de badge pour ce prestataire : il n'en a jamais demandé (#38). */
+    CERTIFICATION_INTROUVABLE,
 
     // --- Conflit avec l'état de la ressource ----------------------------------------------------------------------------
 
@@ -102,6 +104,16 @@ public enum CodeRefus {
     ENCAISSEMENT_EN_DOUBLE,
     /** La demande a déjà un séquestre. */
     SEQUESTRE_EXISTANT,
+    /** Le prestataire ne remplit pas tous les critères du badge : le refus les énumère (#38). */
+    CRITERES_CERTIFICATION_NON_REMPLIS,
+    /** Une demande de badge est en cours d'examen. */
+    CERTIFICATION_EN_COURS,
+    /** Le badge est déjà attribué. */
+    DEJA_CERTIFIE,
+    /** Le délai qui suit un refus de badge n'est pas écoulé : la date est dans le message. */
+    NOUVELLE_DEMANDE_TROP_TOT,
+    /** Le dossier de badge ne peut pas passer à l'état demandé depuis son état actuel. */
+    TRANSITION_CERTIFICATION_IMPOSSIBLE,
 
     // --- Saisie invalide ----------------------------------------------------------------------------------------------
 
@@ -115,6 +127,8 @@ public enum CodeRefus {
     LITIGE_INVALIDE,
     /** Décision d'un administrateur sur une pièce d'identité refusée. */
     DECISION_KYC_INVALIDE,
+    /** Action d'un administrateur sur un dossier de badge refusée (cible ou motif, #38). */
+    DECISION_CERTIFICATION_INVALIDE,
     /** Pièce d'identité vide ou d'un format non accepté. */
     DOCUMENT_KYC_INVALIDE,
     /** Message vocal vide, d'un format non accepté, illisible ou trop long. */

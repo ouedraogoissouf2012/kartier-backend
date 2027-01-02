@@ -44,8 +44,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * </ul>
  *
  * <p>La base est partagée par tous les {@code *IT} et rien n'y est effacé. Les inscrits des autres tests le sont à l'heure
- * réelle ; ceux de ce test le sont dans une année qui lui est propre (2090, puis deux ans d'écart d'un test à l'autre) : les
+ * réelle ; ceux de ce test le sont dans une année qui lui est propre (1990, puis deux ans d'écart d'un test à l'autre) : les
  * inscrits d'un autre test n'entrent jamais dans ses comptes. Les interactions n'y entrent que par leurs auteurs.
+ *
+ * <p>Cette année est <b>révolue</b>, et non à venir (elle valait 2090 jusqu'au #38). Un inscrit daté du futur reste en tête
+ * de toute liste triée par date d'inscription décroissante : ceux-ci occupaient donc les premières pages que
+ * {@code RequetesParListeParcoursIT.utilisateursAdmin} mesure, et ce parcours échouait dès que l'ordre d'exécution — celui
+ * du système de fichiers, qu'un simple fichier ajouté suffit à changer — plaçait ce test-ci avant lui. Une année révolue les
+ * place en queue, où ils ne gênent personne. Ce test ne compare qu'à ses propres bornes, jamais à l'heure réelle : le sens
+ * de l'écart ne lui change rien.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -55,6 +62,9 @@ class EffectifsCohortesPersistenceAdapterIT extends AvecPostgresReel {
 
     private static final AtomicInteger ESSAIS = new AtomicInteger();
     private static final Duration MICRO = Duration.ofNanos(1_000);
+
+    /** Première année de l'ère propre à ce test, révolue pour les raisons dites plus haut (#38). */
+    private static final int PREMIERE_ANNEE = 1990;
 
     @Autowired
     private EffectifsCohortesPersistenceAdapter adapter;
@@ -68,7 +78,7 @@ class EffectifsCohortesPersistenceAdapterIT extends AvecPostgresReel {
 
     @BeforeEach
     void anneeVierge() {
-        annee = 2090 + 2 * ESSAIS.getAndIncrement();
+        annee = PREMIERE_ANNEE + 2 * ESSAIS.getAndIncrement();
         partenaire = utilisateur(UserRole.PRESTATAIRE, true, null);
     }
 

@@ -15,6 +15,8 @@ public record PrestataireProfileResponse(
     String quartierNom,
     Double noteMoyenne,
     long nbEvaluations,
+    // Badge « Artisan Certifié Kartier » (#38), attribué par l'administration après examen de la demande.
+    boolean certifie,
     List<ServiceItem> services,
     List<EvaluationItem> evaluations
 ) {
