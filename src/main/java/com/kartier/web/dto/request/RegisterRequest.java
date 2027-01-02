@@ -1,5 +1,6 @@
 package com.kartier.web.dto.request;
 
+import com.kartier.web.validation.MotDePasseConforme;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -19,7 +20,7 @@ public record RegisterRequest(
     String telephone,
 
     @NotBlank(message = "Le mot de passe est obligatoire")
-    @Size(min = 6, message = "Le mot de passe doit contenir au moins 6 caractères")
+    @MotDePasseConforme
     String password,
 
     @NotNull(message = "Le rôle est obligatoire")

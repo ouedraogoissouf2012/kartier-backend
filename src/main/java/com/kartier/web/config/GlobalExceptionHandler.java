@@ -9,6 +9,7 @@ import com.kartier.domain.exception.ConflitException;
 import com.kartier.domain.exception.DocumentKycTropVolumineuxException;
 import com.kartier.domain.exception.MessageVocalTropVolumineuxException;
 import com.kartier.domain.exception.PublicationTropFrequenteException;
+import com.kartier.domain.exception.TropDeTentativesException;
 import com.kartier.domain.exception.RefusMetierException;
 import com.kartier.domain.exception.RessourceIntrouvableException;
 import com.kartier.domain.exception.SaisieInvalideException;
@@ -42,6 +43,7 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.util.DisconnectedClientHelper;
 import org.springframework.web.util.UrlPathHelper;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -132,10 +134,26 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PublicationTropFrequenteException.class)
     public ResponseEntity<ErrorResponse> publicationTropFrequente(PublicationTropFrequenteException ex,
                                                                   HttpServletRequest requete) {
-        long secondes = Math.max(1, (ex.getAttente().toNanos() + 999_999_999L) / 1_000_000_000L);
+        return tropDeRequetes(ex.getAttente(), ex.getCode().name(), ex.getMessage(), requete);
+    }
+
+    /**
+     * Trop d'échecs de connexion pour une IP ou un compte (#35) : 429 et {@code Retry-After}, comme ci-dessus.
+     * Le corps ne dit pas laquelle des deux clés est bloquée, ni si le compte visé existe.
+     */
+    @ExceptionHandler(TropDeTentativesException.class)
+    public ResponseEntity<ErrorResponse> tropDeTentatives(TropDeTentativesException ex,
+                                                          HttpServletRequest requete) {
+        return tropDeRequetes(ex.getAttente(), ex.getCode().name(), ex.getMessage(), requete);
+    }
+
+    /** 429 avec l'attente restante en secondes entières arrondies au-dessus (au moins 1). */
+    private ResponseEntity<ErrorResponse> tropDeRequetes(Duration attente, String code, String message,
+                                                         HttpServletRequest requete) {
+        long secondes = Math.max(1, (attente.toNanos() + 999_999_999L) / 1_000_000_000L);
         HttpHeaders entetes = new HttpHeaders();
         entetes.set(HttpHeaders.RETRY_AFTER, String.valueOf(secondes));
-        return reponse(HttpStatus.TOO_MANY_REQUESTS, ex.getCode().name(), ex.getMessage(), requete, entetes);
+        return reponse(HttpStatus.TOO_MANY_REQUESTS, code, message, requete, entetes);
     }
 
     // --- Requête refusée par Spring MVC ou Spring Security -----------------------------------------------------------

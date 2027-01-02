@@ -8,6 +8,7 @@ import com.kartier.bootstrap.config.SecurityConfig;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.model.UserRole;
 import com.kartier.infrastructure.security.AuthentificationParJeton;
+import com.kartier.application.securite.GardeTentativesConnexion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +56,13 @@ class AuthControllerTest {
 
     @MockBean
     private AuthentificationParJeton authentificationParJeton;
+
+    /**
+     * Le contrôleur dépend de la garde depuis #35. Elle est simulée ici : aucun test de cette classe ne passe par
+     * la connexion. La limitation elle-même est éprouvée par {@code AuthControllerLimitationTest}.
+     */
+    @MockBean
+    private GardeTentativesConnexion gardeTentativesConnexion;
 
     @Test
     @DisplayName("role=ADMIN : 400 avec les valeurs acceptées, et le use case n'est jamais appelé (#20)")
@@ -123,7 +131,7 @@ class AuthControllerTest {
     private static String corps(String roleJson) {
         return """
             {"nom":"Awa Cliente","email":"awa@example.test","telephone":"0700000002",
-             "password":"secret123","role":%s}
+             "password":"secret123-conforme","role":%s}
             """.formatted(roleJson);
     }
 }
