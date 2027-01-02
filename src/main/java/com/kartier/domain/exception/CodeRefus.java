@@ -114,6 +114,18 @@ public enum CodeRefus {
     NOUVELLE_DEMANDE_TROP_TOT,
     /** Le dossier de badge ne peut pas passer à l'état demandé depuis son état actuel. */
     TRANSITION_CERTIFICATION_IMPOSSIBLE,
+    /** La session de consultation vidéo ne peut pas passer à l'état demandé depuis son état actuel (#40). */
+    TRANSITION_SESSION_VIDEO_IMPOSSIBLE,
+    /** La session de consultation vidéo est terminée ou refusée : plus aucun signal n'y circule. */
+    SESSION_VIDEO_CLOSE,
+    /** La proposition de consultation vidéo est restée sans réponse au-delà du délai. */
+    SESSION_VIDEO_EXPIREE,
+    /** Une consultation vidéo est déjà ouverte sur cette demande : une seule à la fois. */
+    SESSION_VIDEO_DEJA_OUVERTE,
+    /** La demande est terminée ou annulée : une consultation vidéo n'y a plus d'objet (#40). */
+    DEMANDE_CLOSE_POUR_CONSULTATION,
+    /** La demande n'a pas encore de prestataire : il n'y a personne à inviter en consultation (#40). */
+    AUCUN_AUTRE_PARTICIPANT_A_CONSULTER,
 
     // --- Saisie invalide ----------------------------------------------------------------------------------------------
 
@@ -129,6 +141,8 @@ public enum CodeRefus {
     DECISION_KYC_INVALIDE,
     /** Action d'un administrateur sur un dossier de badge refusée (cible ou motif, #38). */
     DECISION_CERTIFICATION_INVALIDE,
+    /** Réponse à une proposition de consultation vidéo hors « rejoindre » ou « décliner » (#40). */
+    REPONSE_SESSION_VIDEO_INVALIDE,
     /** Pièce d'identité vide ou d'un format non accepté. */
     DOCUMENT_KYC_INVALIDE,
     /** Message vocal vide, d'un format non accepté, illisible ou trop long. */

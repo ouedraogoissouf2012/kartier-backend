@@ -1,6 +1,7 @@
 package com.kartier.web.websocket;
 
 import com.kartier.application.port.in.CheckConversationAccessUseCase;
+import com.kartier.application.port.in.CheckSessionVideoAccessUseCase;
 import com.kartier.application.port.in.CheckSuiviAccessUseCase;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -25,6 +26,8 @@ import java.util.regex.Pattern;
  *         <li>{@code /topic/conversation.{uuid}} : un participant de la conversation (#22) ;</li>
  *         <li>{@code /topic/tracking.{uuid}} : le client de la demande, pour suivre la position du prestataire
  *             ({@link DestinationSuivi}, #11) ;</li>
+ *         <li>{@code /topic/video.{uuid}} : les deux participants d'une consultation vidéo, pour en recevoir les
+ *             signaux de négociation et les changements d'état ({@link DestinationVideo}, #40) ;</li>
  *       </ul></li>
  *   <li>SEND : toujours refusé. Aucun {@code @MessageMapping} n'existe, et un SEND vers {@code /topic/…}
  *       serait diffusé tel quel par le broker à tous les abonnés, sans passer par l'API REST.</li>
@@ -39,11 +42,14 @@ public class AutorisationStompInterceptor implements ChannelInterceptor {
 
     private final CheckConversationAccessUseCase checkConversationAccess;
     private final CheckSuiviAccessUseCase checkSuiviAccess;
+    private final CheckSessionVideoAccessUseCase checkSessionVideoAccess;
 
     public AutorisationStompInterceptor(CheckConversationAccessUseCase checkConversationAccess,
-                                        CheckSuiviAccessUseCase checkSuiviAccess) {
+                                        CheckSuiviAccessUseCase checkSuiviAccess,
+                                        CheckSessionVideoAccessUseCase checkSessionVideoAccess) {
         this.checkConversationAccess = checkConversationAccess;
         this.checkSuiviAccess = checkSuiviAccess;
+        this.checkSessionVideoAccess = checkSessionVideoAccess;
     }
 
     @Override
@@ -78,6 +84,12 @@ public class AutorisationStompInterceptor implements ChannelInterceptor {
         if (demandeSuivie.isPresent()) {
             checkSuiviAccess.execute(new CheckSuiviAccessUseCase.Query(
                 demandeSuivie.get(), UUID.fromString(utilisateur.getName())));
+            return;
+        }
+        Optional<UUID> sessionVideo = DestinationVideo.sessionEcoutee(destination);
+        if (sessionVideo.isPresent()) {
+            checkSessionVideoAccess.execute(new CheckSessionVideoAccessUseCase.Query(
+                sessionVideo.get(), UUID.fromString(utilisateur.getName())));
             return;
         }
         throw new AccessDeniedException("Destination d'abonnement non autorisée");

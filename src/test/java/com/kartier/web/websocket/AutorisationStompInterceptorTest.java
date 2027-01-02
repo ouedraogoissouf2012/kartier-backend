@@ -1,8 +1,10 @@
 package com.kartier.web.websocket;
 
 import com.kartier.application.port.in.CheckConversationAccessUseCase.Query;
+import com.kartier.application.port.in.CheckSessionVideoAccessUseCase;
 import com.kartier.application.port.in.CheckSuiviAccessUseCase;
 import com.kartier.domain.exception.AccesConversationRefuseException;
+import com.kartier.domain.exception.AccesSessionVideoRefuseException;
 import com.kartier.domain.exception.AccesSuiviRefuseException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +34,7 @@ import static org.mockito.Mockito.mock;
  * <ul>
  *   <li>{@code /topic/conversation.{uuid}} pour un participant de la conversation ;</li>
  *   <li>{@code /topic/tracking.{uuid}} pour le client de la demande (suivi GPS du prestataire) ;</li>
+ *   <li>{@code /topic/video.{uuid}} pour les deux participants d'une consultation vidéo (#40) ;</li>
  *   <li>aucune autre destination, ni variante (suffixe, joker, majuscules, autre séparateur) ;</li>
  *   <li>aucune trame SEND (aucun @MessageMapping n'existe, et un SEND vers /topic serait diffusé tel quel par le
  *       broker à tous les abonnés).</li>
@@ -41,11 +44,13 @@ class AutorisationStompInterceptorTest {
 
     private static final UUID CONVERSATION = UUID.fromString("cccccccc-0000-0000-0000-000000000003");
     private static final UUID DEMANDE = UUID.fromString("dddddddd-0000-0000-0000-00000000000d");
+    private static final UUID SESSION_VIDEO = UUID.fromString("eeeeeeee-0000-0000-0000-00000000000e");
     private static final UUID PARTICIPANT = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001");
     private static final UUID TIERS = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002");
 
     private final List<Query> verifications = new ArrayList<>();
     private final List<CheckSuiviAccessUseCase.Query> verificationsSuivi = new ArrayList<>();
+    private final List<CheckSessionVideoAccessUseCase.Query> verificationsVideo = new ArrayList<>();
     private final MessageChannel canal = mock(MessageChannel.class);
     private AutorisationStompInterceptor interceptor;
 
@@ -62,6 +67,12 @@ class AutorisationStompInterceptorTest {
                 verificationsSuivi.add(query);
                 if (!query.userId().equals(PARTICIPANT)) {
                     throw AccesSuiviRefuseException.demandeInaccessible();
+                }
+            },
+            query -> {
+                verificationsVideo.add(query);
+                if (!query.userId().equals(PARTICIPANT)) {
+                    throw AccesSessionVideoRefuseException.sessionInaccessible();
                 }
             });
     }
@@ -92,6 +103,7 @@ class AutorisationStompInterceptorTest {
         assertThat(interceptor.preSend(abonnement, canal)).isSameAs(abonnement);
         assertThat(verificationsSuivi).containsExactly(new CheckSuiviAccessUseCase.Query(DEMANDE, PARTICIPANT));
         assertThat(verifications).isEmpty();
+        assertThat(verificationsVideo).isEmpty();
     }
 
     @Test
@@ -100,6 +112,57 @@ class AutorisationStompInterceptorTest {
         assertThatThrownBy(() -> interceptor.preSend(trame(StompCommand.SUBSCRIBE, DestinationSuivi.de(DEMANDE), TIERS), canal))
             .isInstanceOf(AccesSuiviRefuseException.class);
         assertThat(verificationsSuivi).containsExactly(new CheckSuiviAccessUseCase.Query(DEMANDE, TIERS));
+    }
+
+    @Test
+    @DisplayName("consultation video : les deux participants s'abonnent a /topic/video.{session}, controle par son use case")
+    void abonnementALaConsultationVideo() {
+        Message<byte[]> abonnement = trame(StompCommand.SUBSCRIBE, DestinationVideo.de(SESSION_VIDEO), PARTICIPANT);
+
+        assertThat(interceptor.preSend(abonnement, canal)).isSameAs(abonnement);
+        assertThat(verificationsVideo)
+            .containsExactly(new CheckSessionVideoAccessUseCase.Query(SESSION_VIDEO, PARTICIPANT));
+        assertThat(verifications).isEmpty();
+        assertThat(verificationsSuivi).isEmpty();
+    }
+
+    @Test
+    @DisplayName("consultation video : un tiers refuse par le use case ne s'abonne pas")
+    void consultationVideoRefusee() {
+        assertThatThrownBy(() -> interceptor.preSend(
+            trame(StompCommand.SUBSCRIBE, DestinationVideo.de(SESSION_VIDEO), TIERS), canal))
+            .isInstanceOf(AccesSessionVideoRefuseException.class);
+        assertThat(verificationsVideo)
+            .containsExactly(new CheckSessionVideoAccessUseCase.Query(SESSION_VIDEO, TIERS));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "/topic/video/eeeeeeee-0000-0000-0000-00000000000e",
+        "/topic/video.eeeeeeee-0000-0000-0000-00000000000e.extra",
+        "/topic/video.eeeeeeee-0000-0000-0000-00000000000e/",
+        "/topic/video.eeeeeeee-0000-0000-0000-00000000000e\n",
+        "/topic/video.eeeeeeee-0000-0000-0000-00000000000e ",
+        " /topic/video.eeeeeeee-0000-0000-0000-00000000000e",
+        "/topic/video.eeeeeeee-0000-0000-0000-00000000000e,/topic/video.ffffffff-0000-0000-0000-00000000000f",
+        "/topic/video.EEEEEEEE-0000-0000-0000-00000000000E",
+        "/topic/video.eeeeeeee00000000000000000000000e",
+        "/topic/video.eeeeeeee-0000-0000-0000-00000000000",
+        "/topic/video.",
+        "/topic/video",
+        "/topic/videoXeeeeeeee-0000-0000-0000-00000000000e",
+        "/topic/video.*",
+        "/topic/video.**",
+        "/topic/video.{sessionId}",
+        "/topic/video.?eeeeeee-0000-0000-0000-00000000000e",
+        "/queue/video.eeeeeeee-0000-0000-0000-00000000000e",
+        "/user/topic/video.eeeeeeee-0000-0000-0000-00000000000e",
+        "/app/video.eeeeeeee-0000-0000-0000-00000000000e",
+        "/topic/video.eeeeeeee-0000-0000-0000-00000000000e/../conversation.cccccccc-0000-0000-0000-000000000003",
+    })
+    @DisplayName("consultation video : seule la forme exacte /topic/video.{uuid minuscule} est reconnue")
+    void varianteDeLaConsultationVideoRefusee(String destination) {
+        assertRefuseeSansConsultation(destination);
     }
 
     @ParameterizedTest
@@ -158,28 +221,33 @@ class AutorisationStompInterceptorTest {
             .isInstanceOf(AccessDeniedException.class);
         assertThat(verifications).isEmpty();
         assertThat(verificationsSuivi).isEmpty();
+        assertThat(verificationsVideo).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"/topic/conversation.cccccccc-0000-0000-0000-000000000003",
-        "/topic/tracking.dddddddd-0000-0000-0000-00000000000d"})
+        "/topic/tracking.dddddddd-0000-0000-0000-00000000000d",
+        "/topic/video.eeeeeeee-0000-0000-0000-00000000000e"})
     @DisplayName("abonnement d'une session non authentifiée : refusé, sans consultation")
     void sansUtilisateur(String destination) {
         assertThatThrownBy(() -> interceptor.preSend(trame(StompCommand.SUBSCRIBE, destination, null), canal))
             .isInstanceOf(AccessDeniedException.class);
         assertThat(verifications).isEmpty();
         assertThat(verificationsSuivi).isEmpty();
+        assertThat(verificationsVideo).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"/topic/conversation.cccccccc-0000-0000-0000-000000000003",
-        "/topic/tracking.dddddddd-0000-0000-0000-00000000000d", "/app/chat", "/app/tracking", "/queue/x"})
+        "/topic/tracking.dddddddd-0000-0000-0000-00000000000d",
+        "/topic/video.eeeeeeee-0000-0000-0000-00000000000e", "/app/chat", "/app/tracking", "/queue/x"})
     @DisplayName("aucun SEND client n'est accepté, même vers sa propre conversation ou son propre suivi (injection via le broker)")
     void sendRefuse(String destination) {
         assertThatThrownBy(() -> interceptor.preSend(trame(StompCommand.SEND, destination, PARTICIPANT), canal))
             .isInstanceOf(AccessDeniedException.class);
         assertThat(verifications).isEmpty();
         assertThat(verificationsSuivi).isEmpty();
+        assertThat(verificationsVideo).isEmpty();
     }
 
     @ParameterizedTest
@@ -191,6 +259,7 @@ class AutorisationStompInterceptorTest {
         assertThat(interceptor.preSend(trame, canal)).isSameAs(trame);
         assertThat(verifications).isEmpty();
         assertThat(verificationsSuivi).isEmpty();
+        assertThat(verificationsVideo).isEmpty();
     }
 
     private void assertRefuseeSansConsultation(String destination) {
@@ -199,6 +268,7 @@ class AutorisationStompInterceptorTest {
             .hasMessage("Destination d'abonnement non autorisée");
         assertThat(verifications).isEmpty();
         assertThat(verificationsSuivi).isEmpty();
+        assertThat(verificationsVideo).isEmpty();
     }
 
     private static Message<byte[]> trame(StompCommand commande, String destination, UUID utilisateur) {
