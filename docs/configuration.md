@@ -2,6 +2,27 @@
 
 Toute valeur secrète vient de l'environnement. Le dépôt n'en contient aucune (#23).
 
+## JDK de compilation (#36)
+
+Le JDK de référence est **21**, celui de la CI, inscrit dans `.java-version` à la racine du module : les outils qui
+lisent ce fichier (jenv, asdf, SDKMAN, IDE) s'alignent sans réglage supplémentaire. Le bytecode produit vise de
+toute façon 21 (`<java.version>`, donc `maven.compiler.release`), quel que soit le JDK qui lance `javac`.
+
+Un JDK plus récent convient depuis **Lombok 1.18.38** et **ByteBuddy 1.17.5** (#36). Deux blocages distincts se
+succédaient sous JDK 25, et il a fallu les lever tous les deux :
+
+1. la **compilation** échouait sur `java.lang.ExceptionInInitializerError: com.sun.tools.javac.code.TypeTag ::
+   UNKNOWN` — Lombok atteint des entrailles de `javac` que chaque version majeure déplace ;
+2. une fois la compilation passée, les **tests** échouaient sur `Could not modify all classes` : Mockito ne savait
+   pas instrumenter le nouveau format de classe, faute d'une ByteBuddy assez récente (Spring Boot 3.2.3 épingle la
+   1.14.12, écrasée ici comme l'est déjà `testcontainers.version`).
+
+Retenir la règle plutôt que les numéros : **une montée de JDK exige de vérifier d'abord Lombok *et* ByteBuddy**, et
+de relancer la suite sous les deux JDK — la compilation verte ne dit rien des tests.
+
+Le `maven-toolchains-plugin` a été écarté : il imposerait à chaque poste un `~/.m2/toolchains.xml`, donc un réglage
+manuel de plus, pour un gain nul une fois le bytecode déjà fixé par `release`.
+
 ## Profils (#34)
 
 `SPRING_PROFILES_ACTIVE` choisit le profil : **`prod`** en production, **`dev`** sur un poste de développement. Sans l'un des deux, ou avec les deux, l'application **refuse de démarrer** (`VerificationProfil`), en disant quoi définir. D'autres profils peuvent s'y ajouter (`prod,surveillance`). Décisions et raisons : [`adr/0015-profils-et-origines-navigateur.md`](adr/0015-profils-et-origines-navigateur.md).

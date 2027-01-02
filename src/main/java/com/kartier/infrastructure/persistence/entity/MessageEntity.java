@@ -45,6 +45,7 @@ public class MessageEntity {
     @Column(name = "duree_audio_ms", updatable = false)
     private Integer dureeAudioMs;
 
+    @Builder.Default
     @Column(nullable = false)
     private boolean lu = false;
 

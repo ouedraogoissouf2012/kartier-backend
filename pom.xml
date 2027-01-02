@@ -20,7 +20,11 @@
     <properties>
         <java.version>21</java.version>
         <mapstruct.version>1.5.5.Final</mapstruct.version>
-        <lombok.version>1.18.30</lombok.version>
+        <lombok.version>1.18.38</lombok.version>
+        <!-- Remplace la 1.14.12 gérée par Spring Boot 3.2.3 : sous un JDK récent, Mockito échoue sur
+             « Could not modify all classes » faute de savoir instrumenter le format de classe (mesuré sous JDK 25,
+             #36). La montée de Lombok débloque la compilation, celle-ci débloque les tests. -->
+        <byte-buddy.version>1.17.5</byte-buddy.version>
         <archunit.version>1.4.1</archunit.version>
         <!-- Remplace la 1.19.5 gérée par Spring Boot 3.2.3 : seules les 1.21.4+ dialoguent avec Docker Engine 29,
              qui refuse les versions d'API Docker antérieures à 1.44 (#49, tests d'intégration). -->

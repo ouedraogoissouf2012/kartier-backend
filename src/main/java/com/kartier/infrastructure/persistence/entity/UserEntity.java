@@ -52,9 +52,11 @@ public class UserEntity {
     @Column(name = "quartier_id")
     private UUID quartierId;
 
+    @Builder.Default
     @Column(nullable = false)
     private boolean actif = true;
 
+    @Builder.Default
     @Column(nullable = false)
     private boolean verifie = false;
 
