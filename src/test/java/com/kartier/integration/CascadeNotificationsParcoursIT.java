@@ -31,6 +31,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,12 +121,23 @@ class CascadeNotificationsParcoursIT extends AvecPostgresReel {
             utilisateur, titre);
     }
 
-    /** Un passage de la planification : la file, puis une escalade par notification. */
-    private List<CanalNotification> unPassage() {
-        return listerAEscalader.execute().stream()
-            .map(notification -> escalader.execute(notification))
-            .flatMap(resultat -> resultat.canal().stream())
-            .toList();
+    /**
+     * Un passage de la planification, sur <b>cette</b> notification : ce que la planification fait de chacune de
+     * celles que la file lui rend.
+     *
+     * <p>La file elle-même n'est pas parcourue ici. La base est partagée par toutes les classes d'IT et contient des
+     * centaines de notifications non lues d'autres tests, toutes dans la fenêtre d'escalade : la plus récente — celle
+     * de ce test — sort du lot borné que la file rend, et parcourir ce lot escaladerait les notifications d'autrui.
+     * Que la file contienne bien les non lues de la fenêtre, dans l'ordre et bornées, est établi par
+     * {@code EscaladeNotificationPersistenceAdapterIT} sur un jeu de données maîtrisé.
+     */
+    private Optional<CanalNotification> unPassage(UUID notification) {
+        return escalader.execute(notification).canal();
+    }
+
+    /** La file rend bien quelque chose à escalader : le mécanisme est branché de bout en bout. */
+    private boolean fileNonVide() {
+        return !listerAEscalader.execute().isEmpty();
     }
 
     private List<Map<String, Object>> envois(UUID notification) {
@@ -145,18 +157,18 @@ class CascadeNotificationsParcoursIT extends AvecPostgresReel {
     void cascadeBarreauParBarreau() {
         UUID notification = notifier("Cascade complete");
 
-        assertThat(unPassage()).contains(CanalNotification.PUSH);
-        assertThat(unPassage()).as("le SMS n'est pas encore dû").doesNotContain(CanalNotification.SMS);
+        assertThat(fileNonVide()).as("la file rend des notifications à escalader").isTrue();
+        assertThat(unPassage(notification)).contains(CanalNotification.PUSH);
+        assertThat(unPassage(notification)).as("le SMS n'est pas encore dû").isEmpty();
 
         horloge.avancer(CanalNotification.PAS_D_ESCALADE);
-        assertThat(unPassage()).contains(CanalNotification.SMS);
+        assertThat(unPassage(notification)).contains(CanalNotification.SMS);
 
         horloge.avancer(CanalNotification.PAS_D_ESCALADE);
-        assertThat(unPassage()).contains(CanalNotification.WHATSAPP);
+        assertThat(unPassage(notification)).contains(CanalNotification.WHATSAPP);
 
         horloge.avancer(CanalNotification.PAS_D_ESCALADE);
-        assertThat(unPassage()).as("cascade épuisée").doesNotContain(CanalNotification.PUSH,
-            CanalNotification.SMS, CanalNotification.WHATSAPP);
+        assertThat(unPassage(notification)).as("cascade épuisée").isEmpty();
 
         // Aucun fournisseur n'est configuré : les trois tentatives sont tracées indisponibles, et c'est ce qui permet
         // à la cascade de monter au lieu de retenter le push indéfiniment.
@@ -170,12 +182,12 @@ class CascadeNotificationsParcoursIT extends AvecPostgresReel {
     @DisplayName("critère 2 : lire sa boîte arrête la cascade, et aucune relance ne suit")
     void ouvrirArreteLaCascade() {
         UUID notification = notifier("Lue avant le SMS");
-        unPassage();
+        unPassage(notification);
 
         mvc_lireToutes();
 
         horloge.avancer(CanalNotification.PAS_D_ESCALADE.multipliedBy(2));
-        unPassage();
+        unPassage(notification);
 
         assertThat(envois(notification)).as("seul le push, tenté avant l'ouverture").hasSize(1);
         assertThat(jdbc.queryForObject("SELECT lue_le IS NOT NULL FROM notifications WHERE id = ?", Boolean.class,
@@ -193,11 +205,11 @@ class CascadeNotificationsParcoursIT extends AvecPostgresReel {
             .andExpect(jsonPath("$.canaux[?(@.canal == 'SMS')].accepte").value(false));
 
         UUID notification = notifier("Push et SMS refuses");
-        unPassage();
+        unPassage(notification);
         horloge.avancer(CanalNotification.PAS_D_ESCALADE);
-        unPassage();
+        unPassage(notification);
         horloge.avancer(CanalNotification.PAS_D_ESCALADE);
-        unPassage();
+        unPassage(notification);
 
         assertThat(envois(notification)).extracting(envoi -> envoi.get("canal"))
             .as("seul WhatsApp reste accepté")
@@ -213,9 +225,9 @@ class CascadeNotificationsParcoursIT extends AvecPostgresReel {
     void passageRejoueSansEffet() {
         UUID notification = notifier("Passage rejoue");
 
-        unPassage();
-        unPassage();
-        unPassage();
+        unPassage(notification);
+        unPassage(notification);
+        unPassage(notification);
 
         assertThat(envois(notification)).hasSize(1);
     }
