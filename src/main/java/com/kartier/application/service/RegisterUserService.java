@@ -6,6 +6,7 @@ import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.SaveUserPort;
 import com.kartier.domain.exception.RoleInscriptionInterditException;
 import com.kartier.domain.exception.UserAlreadyExistsException;
+import com.kartier.domain.model.PolitiqueMotDePasse;
 import com.kartier.domain.model.User;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,9 @@ public class RegisterUserService implements RegisterUserUseCase {
         if (command.role() == null || !command.role().estOuvertALInscription()) {
             throw new RoleInscriptionInterditException(command.role());
         }
+        // Même raison pour le mot de passe (#35) : la validation du DTO donne un 400 lisible, celle-ci garantit
+        // l'invariant quel que soit le point d'entrée, et ferme la borne des 72 octets que BCrypt tronquerait.
+        PolitiqueMotDePasse.exiger(command.password());
         if (loadUserPort.existsByEmail(command.email())) {
             throw new UserAlreadyExistsException(command.email());
         }

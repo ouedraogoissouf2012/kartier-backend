@@ -4,6 +4,7 @@ import com.kartier.application.port.in.AmorcerAdministrateurUseCase;
 import com.kartier.application.port.out.LoadUserPort;
 import com.kartier.application.port.out.SaveUserPort;
 import com.kartier.application.port.out.UpdateUserPort;
+import com.kartier.domain.model.PolitiqueMotDePasse;
 import com.kartier.domain.model.User;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -15,8 +16,12 @@ import java.util.Optional;
 @Transactional
 public class AmorcerAdministrateurService implements AmorcerAdministrateurUseCase {
 
-    /** Plus exigeant que l'inscription publique : ce compte ouvre toute l'administration. */
-    static final int LONGUEUR_MINIMALE = 12;
+    /**
+     * Depuis #35, l'amorçage et l'inscription publique partagent {@link PolitiqueMotDePasse} : ce compte ouvre
+     * toute l'administration, il ne peut pas être moins bien protégé qu'un compte client. La politique ajoute
+     * ici la borne haute de 72 octets qui manquait, sans quoi BCrypt aurait tronqué un mot de passe plus long.
+     */
+    static final int LONGUEUR_MINIMALE = PolitiqueMotDePasse.LONGUEUR_MINIMALE;
 
     private final LoadUserPort loadUserPort;
     private final SaveUserPort saveUserPort;
@@ -38,9 +43,11 @@ public class AmorcerAdministrateurService implements AmorcerAdministrateurUseCas
         if (command.email() == null || command.email().isBlank()) {
             throw new IllegalArgumentException("L'email de l'administrateur est obligatoire");
         }
-        if (command.motDePasse() == null || command.motDePasse().length() < LONGUEUR_MINIMALE) {
+        try {
+            PolitiqueMotDePasse.exiger(command.motDePasse());
+        } catch (IllegalArgumentException nonConforme) {
             throw new IllegalArgumentException(
-                "Le mot de passe de l'administrateur doit contenir au moins " + LONGUEUR_MINIMALE + " caractères");
+                "Le mot de passe de l'administrateur est refusé : " + nonConforme.getMessage(), nonConforme);
         }
 
         Optional<User> existant = loadUserPort.findByEmail(command.email());

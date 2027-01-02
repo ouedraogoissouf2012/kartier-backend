@@ -11,7 +11,9 @@ import com.kartier.domain.exception.SessionRevoqueeException;
 import com.kartier.domain.model.User;
 import com.kartier.domain.model.UserRole;
 import com.kartier.infrastructure.security.AuthentificationParJeton;
+import com.kartier.application.securite.GardeTentativesConnexion;
 import com.kartier.infrastructure.security.JwtAdapter;
+import com.kartier.application.securite.LimiteurTentativesConnexion;
 import com.kartier.web.controller.AuthController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,7 +57,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * est simulée. Les refus suivent le contrat des erreurs (ADR 0009) sur un endpoint protégé, sans empêcher la connexion.
  */
 @WebMvcTest(controllers = {AuthController.class, SecuriteSessionsTest.ControleurDeTest.class})
-@Import({SecurityConfig.class, AuthentificationParJeton.class, JwtAdapter.class, SecuriteSessionsTest.ControleurDeTest.class})
+// La garde et le limiteur de #35 sont importés pour de vrai, avec l'horloge du projet : une garde simulée
+// n'exécuterait pas la connexion qu'elle entoure, et la vérification de l'appel au use case ne tiendrait plus.
+@Import({SecurityConfig.class, AuthentificationParJeton.class, JwtAdapter.class, HorlogeConfig.class,
+    LimiteurTentativesConnexion.class, GardeTentativesConnexion.class, SecuriteSessionsTest.ControleurDeTest.class})
 class SecuriteSessionsTest {
 
     private static final User AWA = Utilisateurs.client(UUID.fromString("cccccccc-0000-0000-0000-000000000029"));

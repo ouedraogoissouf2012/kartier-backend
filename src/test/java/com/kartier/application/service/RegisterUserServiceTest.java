@@ -54,8 +54,8 @@ class RegisterUserServiceTest {
             assertThat(u.getTelephone()).isEqualTo("0700000002");
             assertThat(u.getRole()).isEqualTo(role);
             assertThat(u.isActif()).isTrue();
-            assertThat(u.getPassword()).isNotEqualTo("secret123");
-            assertThat(encodeur.matches("secret123", u.getPassword())).isTrue();
+            assertThat(u.getPassword()).isNotEqualTo("secret123-conforme");
+            assertThat(encodeur.matches("secret123-conforme", u.getPassword())).isTrue();
         });
     }
 
@@ -73,7 +73,7 @@ class RegisterUserServiceTest {
                 .nom("Awa Cliente")
                 .email("awa@example.test")
                 .telephone("0700000002")
-                .password(encodeur.encode("secret123"))
+                .password(encodeur.encode("secret123-conforme"))
                 .role(role)
                 .actif(true)
                 .build());
@@ -133,6 +133,6 @@ class RegisterUserServiceTest {
     }
 
     private static Command commande(String email, UserRole role) {
-        return new Command("Awa Cliente", email, "0700000002", "secret123", role);
+        return new Command("Awa Cliente", email, "0700000002", "secret123-conforme", role);
     }
 }

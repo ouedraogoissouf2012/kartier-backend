@@ -147,6 +147,8 @@ public enum CodeRefus {
     PUBLICATION_TROP_FREQUENTE,
     /** Adresse e-mail ou mot de passe incorrect. */
     IDENTIFIANTS_INVALIDES,
+    /** Trop d'échecs de connexion pour cette adresse IP ou ce compte (#35) : réessayer après l'attente indiquée. */
+    TROP_DE_TENTATIVES_CONNEXION,
     /**
      * Jeton authentique et non expiré qui ne décrit plus le compte : réactivé ou désactivé depuis l'émission, autre rôle,
      * compte inconnu, jeton antérieur à #29. Le client se reconnecte.
